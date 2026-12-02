@@ -28,6 +28,8 @@
   label.h{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;margin-bottom:8px}
   .tag{display:inline-block;width:22px;height:22px;border-radius:50%;color:#fff;text-align:center;line-height:22px;font-size:.8rem;margin-inline-end:6px}
   .tagA{background:var(--a)} .tagB{background:var(--b)}
+  input.name{width:100%;font:inherit;font-weight:700;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:transparent;color:inherit;unicode-bidi:plaintext}
+  input.name:focus{outline:2px solid var(--accent);outline-offset:1px}
   textarea{width:100%;min-height:280px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;
     font:inherit;background:transparent;color:inherit;unicode-bidi:plaintext;white-space:pre-wrap}
   textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
@@ -111,13 +113,15 @@
 
   <section class="inputs">
     <div class="card">
-      <label class="h" for="songA"><span><span class="tag tagA">א</span>שיר א׳</span></label>
-      <textarea id="songA" dir="auto" spellcheck="false" placeholder="הדביקו כאן את מילות השיר הראשון. שורה ריקה מפרידה בין בתים."></textarea>
+      <label class="h" for="nameA"><span><span class="tag tagA">א</span>שיר א׳</span></label>
+      <input class="name" id="nameA" type="text" dir="auto" maxlength="80" autocomplete="off" placeholder="שם השיר (לא חובה)" aria-label="שם השיר הראשון">
+      <textarea id="songA" aria-label="מילות השיר הראשון" dir="auto" spellcheck="false" placeholder="הדביקו כאן את מילות השיר הראשון. שורה ריקה מפרידה בין בתים."></textarea>
       <div class="counts" id="countA" aria-live="polite">0 מילים · 0 שורות</div>
     </div>
     <div class="card">
-      <label class="h" for="songB"><span><span class="tag tagB">ב</span>שיר ב׳</span></label>
-      <textarea id="songB" dir="auto" spellcheck="false" placeholder="Paste the second song here · או את השיר השני"></textarea>
+      <label class="h" for="nameB"><span><span class="tag tagB">ב</span>שיר ב׳</span></label>
+      <input class="name" id="nameB" type="text" dir="auto" maxlength="80" autocomplete="off" placeholder="Song title · שם השיר (לא חובה)" aria-label="שם השיר השני">
+      <textarea id="songB" aria-label="מילות השיר השני" dir="auto" spellcheck="false" placeholder="Paste the second song here · או את השיר השני"></textarea>
       <div class="counts" id="countB" aria-live="polite">0 מילים · 0 שורות</div>
     </div>
   </section>
@@ -134,7 +138,7 @@
   <section id="archive" class="card" style="margin-top:32px">
     <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
       <h2 style="margin:0">ארכיון השוואות</h2>
-      <input id="archSearch" type="search" placeholder="חיפוש לפי מילה מהשירים" aria-label="חיפוש בארכיון">
+      <input id="archSearch" type="search" placeholder="חיפוש לפי שם שיר או מילה" aria-label="חיפוש בארכיון">
     </div>
     <p class="key" id="archNote" style="margin-top:6px">כל השוואה שמסתיימת נשמרת כאן אוטומטית.</p>
     <div id="archList"></div>
@@ -536,7 +540,8 @@ const SongEngine = (() => {
   }
 
   // ---------- השוואה ----------
-  function compare(textA,textB){
+  function compare(textA,textB,names){
+    const N={A:String(names&&names.A||"").trim(), B:String(names&&names.B||"").trim()};
     if (typeof window!=="undefined" && window.__forceEngineError) throw new Error("כשל מדומה במנוע (בדיקה)");
     const A=analyzeSong(textA), B=analyzeSong(textB);
     const ids=new Set([...Object.keys(A.dist),...Object.keys(B.dist)]);
@@ -585,25 +590,29 @@ const SongEngine = (() => {
     const uniqB = Object.keys(B.dist).filter(id=>!A.dist[id]).sort((x,y)=>B.dist[y]-B.dist[x]);
 
     return {A,B,sufficient,score, exact, famBonus, shared, related, uniqA, uniqB, marks,
-      explanation: explain(A,B,shared,related,uniqA,uniqB,sufficient,score),
+      names:N,
+      explanation: explain(A,B,shared,related,uniqA,uniqB,sufficient,score,N),
       suggestions: suggest(A,B,shared,uniqA,uniqB)};
   }
 
   function lbl(id){ return CONCEPTS[id].label; }
   function listHe(arr){ if (arr.length<=1) return arr.join(""); return arr.slice(0,-1).join(", ")+" ו"+arr[arr.length-1]; }
-  function explain(A,B,shared,related,uniqA,uniqB,sufficient,score){
+  function explain(A,B,shared,related,uniqA,uniqB,sufficient,score,N){
+    N=N||{};
+    const nm = side => N[side] ? `„${N[side]}”` : (side==="A"?"שיר א׳":"שיר ב׳");
+    const inNm = side => N[side] ? `ב„${N[side]}”` : (side==="A"?"בשיר א׳":"בשיר ב׳");
     if (!sufficient){
-      const weak=[]; if (A.evidenceLines<2||A.lines.length<3||Object.keys(A.dist).length<2) weak.push("שיר א׳");
-      if (B.evidenceLines<2||B.lines.length<3||Object.keys(B.dist).length<2) weak.push("שיר ב׳");
-      return `לא נמצאו מספיק שורות מבוססות ב${listHe(weak)} כדי לחשב אחוז אמין. זה לא אומר שהשירים שונים – רק שאין די ראיות. נסו להדביק את השיר המלא.`;
+      const weak=[]; if (A.evidenceLines<2||A.lines.length<3||Object.keys(A.dist).length<2) weak.push("A");
+      if (B.evidenceLines<2||B.lines.length<3||Object.keys(B.dist).length<2) weak.push("B");
+      return `לא נמצאו מספיק שורות מבוססות ${weak.length===2 ? "בשני השירים" : inNm(weak[0])} כדי לחשב אחוז אמין. זה לא אומר שהשירים שונים – רק שאין די ראיות. נסו להדביק את השיר המלא.`;
     }
     const parts=[];
     if (shared.length) parts.push(`הדמיון נשען בעיקר על ${listHe(shared.slice(0,3).map(s=>"„"+lbl(s.id)+"”"))}, שמופיעים בשני השירים`);
-    if (related.length) parts.push(`${shared.length?"ובנוסף ":"הקרבה נובעת בעיקר מ"}קרבת משמעות בין „${lbl(related[0].idA)}” בשיר א׳ ל„${lbl(related[0].idB)}” בשיר ב׳`);
+    if (related.length) parts.push(`${shared.length?"ובנוסף ":"הקרבה נובעת בעיקר מ"}קרבת משמעות בין „${lbl(related[0].idA)}” ${inNm("A")} ל„${lbl(related[0].idB)}” ${inNm("B")}`);
     if (!shared.length && !related.length) parts.push("לא נמצא נושא או דימוי משותף מבוסס");
     const diff=[];
-    if (uniqA[0]) diff.push(`„${lbl(uniqA[0])}” בולט רק בשיר א׳`);
-    if (uniqB[0]) diff.push(`„${lbl(uniqB[0])}” רק בשיר ב׳`);
+    if (uniqA[0]) diff.push(`„${lbl(uniqA[0])}” בולט רק ${inNm("A")}`);
+    if (uniqB[0]) diff.push(`„${lbl(uniqB[0])}” רק ${inNm("B")}`);
     return parts.join(" ")+(diff.length? `, בעוד ש${diff.join(" ו")}.` : ".");
   }
 
@@ -671,7 +680,8 @@ window.SongEngine = SongEngine;
    ============================================================ */
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const songName = s => s==="A" ? "שיר א׳" : "שיר ב׳";
+let curNames={A:"",B:""};
+const songName = s => (curNames[s]||"").trim() || (s==="A" ? "שיר א׳" : "שיר ב׳");
 const refOf = l => `בית ${l.stanza+1}, שורה ${l.lineInStanza}`;
 
 function updateCount(side){
@@ -721,7 +731,7 @@ function render(res, deepNote){
   for (const r of (res.ctxShared||[])) rows.push({label:r.label, kind:"קריאת הקשר", a:r.a, b:r.b, why:r.why, interp:r.interp, ctx:true});
 
   if (rows.length){
-    h+=`<h2>מה משותף לשני השירים</h2><table id="sharedTable"><thead><tr><th>מוטיב משותף</th><th>שורה משיר א׳</th><th>שורה משיר ב׳</th><th>הקשר ביניהן</th></tr></thead><tbody>`;
+    h+=`<h2>מה משותף לשני השירים</h2><table id="sharedTable"><thead><tr><th>מוטיב משותף</th><th dir="auto">${esc(songName("A"))}</th><th dir="auto">${esc(songName("B"))}</th><th>הקשר ביניהן</th></tr></thead><tbody>`;
     for (const r of rows){
       h+=`<tr><td><strong>${esc(r.label)}</strong><div class="kind">${esc(r.kind)}</div>${pills(r.interp,r.ctx)}</td>
         <td>${quoteHtml("A",r.a)}</td><td>${quoteHtml("B",r.b)}</td><td>${esc(r.why)}</td></tr>`;
@@ -733,11 +743,11 @@ function render(res, deepNote){
     for (const side of ["A","B"]){
       const an=res[side];
       const top=Object.keys(an.dist).sort((x,y)=>an.dist[y]-an.dist[x]).slice(0,5);
-      h+=`<div class="card"><h3>${songName(side)}</h3>${top.length? `<ul class="find">${top.map(id=>`<li><strong>${esc(C[id].label)}</strong> <span class="kind">${C[id].type==="motif"?"דימוי":"נושא"}</span>${quoteHtml(side,(an.ev[id].find(e=>!e.interp)||an.ev[id][0]).line)}</li>`).join("")}</ul>` : `<p>לא זוהו נושאים מוכרים בשורות השיר.</p>`}</div>`;
+      h+=`<div class="card"><h3 dir="auto">${esc(songName(side))}</h3>${top.length? `<ul class="find">${top.map(id=>`<li><strong>${esc(C[id].label)}</strong> <span class="kind">${C[id].type==="motif"?"דימוי":"נושא"}</span>${quoteHtml(side,(an.ev[id].find(e=>!e.interp)||an.ev[id][0]).line)}</li>`).join("")}</ul>` : `<p>לא זוהו נושאים מוכרים בשורות השיר.</p>`}</div>`;
     }
     h+=`</div>`;
     const ta=Object.keys(res.A.dist).sort((x,y)=>res.A.dist[y]-res.A.dist[x])[0], tb=Object.keys(res.B.dist).sort((x,y)=>res.B.dist[y]-res.B.dist[x])[0];
-    if (ta && tb) h+=`<p id="diffLine">ההבדל המרכזי: שיר א׳ סובב סביב „${esc(C[ta].label)}”, ושיר ב׳ סביב „${esc(C[tb].label)}”.</p>`;
+    if (ta && tb) h+=`<p id="diffLine">ההבדל המרכזי: ${esc(songName("A"))} סובב סביב „${esc(C[ta].label)}”, ו${esc(songName("B"))} סביב „${esc(C[tb].label)}”.</p>`;
   }
 
   h+=`<div id="songsHost">${songsView(res)}</div>`;
@@ -747,7 +757,7 @@ function render(res, deepNote){
   for (const [side,uniq] of [["A",res.uniqA],["B",res.uniqB]]){
     const an=res[side];
     const items=uniq.slice(0,4);
-    h+=`<div class="card"><h3><span class="tag tag${side}">${side==="A"?"א":"ב"}</span>${songName(side)}</h3>`;
+    h+=`<div class="card"><h3><span class="tag tag${side}">${side==="A"?"א":"ב"}</span><span dir="auto">${esc(songName(side))}</span></h3>`;
     if (!items.length) h+=`<p class="kind">כל הנושאים שזוהו בשיר הזה מופיעים גם בשיר השני.</p>`;
     else h+=`<ul class="find">${items.map(id=>{ const e=(an.ev[id].find(x=>!x.interp)||an.ev[id][0]); const d=an.details[id];
       return `<li><strong>${esc(C[id].label)}</strong> <span class="kind">${C[id].type==="motif"?"דימוי":"נושא"} · ${d.stanzasWith} מתוך ${an.stanzaCount} בתים${d.chorus?" · חוזר בפזמון":""}</span>${pills(d.interp)}${quoteHtml(side,e.line)}</li>`; }).join("")}</ul>`;
@@ -812,8 +822,8 @@ function songsView(res){
   <p class="key">צבע רקע = נושא או מוטיב (לחיצה על מקרא מבודדת אותו) · מסגרת ואות = קבוצת חרוז (${g.length} קבוצות${cross?`, ${cross} חוצות בין השירים`:""}) · <span class="ul-solid">קו מלא</span> = מילה שמופיעה בשני השירים (${res.marks.sharedWordCount}) · <span class="ul-dot">קו מנוקד</span> = מילה שחוזרת באותו שיר</p>
   ${legend?`<div class="legend" id="legend">${legend}</div>`:""}
   <div class="two" id="songsView">
-    <div class="card"><h3><span class="tag tagA">א</span>שיר א׳</h3><div class="sv on-themes on-rhyme on-words" id="svA">${col("A")}</div></div>
-    <div class="card"><h3><span class="tag tagB">ב</span>שיר ב׳</h3><div class="sv on-themes on-rhyme on-words" id="svB">${col("B")}</div></div>
+    <div class="card"><h3><span class="tag tagA">א</span><span dir="auto">${esc(songName("A"))}</span></h3><div class="sv on-themes on-rhyme on-words" id="svA">${col("A")}</div></div>
+    <div class="card"><h3><span class="tag tagB">ב</span><span dir="auto">${esc(songName("B"))}</span></h3><div class="sv on-themes on-rhyme on-words" id="svB">${col("B")}</div></div>
   </div>`;
 }
 function wireSongsView(){
@@ -845,7 +855,7 @@ function numbered(text, tag){
   const {lines}=SongEngine.parseSong(text);
   return lines.map(l=>`${tag}${l.stanza+1}.${l.lineInStanza}: ${l.text}`).join("\n");
 }
-async function deepRead(textA,textB,local){
+async function deepRead(textA,textB,local,names){
   const prompt = `You are a careful lyric analyst. Compare two song lyrics by THEMES (broad: longing, parting, hope...) and concrete MOTIFS (an open door, an empty chair, the road home...). Read by context: different wording in different languages may express the same idea (e.g. "השארתי לך אור במסדרון" and "I still set the table for two" can both express waiting for someone's return, if other lines support it).
 Rules:
 - Every quote must be copied EXACTLY, character for character, from ONE line of the given song, in its original language. Do not translate quotes. Do not merge lines.
@@ -857,10 +867,10 @@ Rules:
 Return ONLY JSON:
 {"percent":number|null,"explanation":"...","shared":[{"label":"...","quoteA":"...","quoteB":"...","why":"...","interpretation":bool}],"suggestions":[{"song":"A"|"B","quote":"...","title":"...","change":"...","effect":"..."}]}
 
-Song A:
+Song A${names&&names.A?` ("${names.A}")`:""}:
 ${numbered(textA,"A")}
 
-Song B:
+Song B${names&&names.B?` ("${names.B}")`:""}:
 ${numbered(textB,"B")}
 
 A local keyword engine already found these shared concepts: ${local.shared.map(s=>SongEngine.CONCEPTS[s.id].en).join(", ")||"none"}.`;
@@ -927,7 +937,7 @@ function fallbackLocal(note){
   archive.mode="local"; archive.items=lsLoad(); $("archNote").textContent=note; renderArchive();
 }
 async function saveToArchive(entry){
-  const same=archive.items.find(x=>x.songA===entry.songA && x.songB===entry.songB);
+  const same=archive.items.find(x=>x.songA===entry.songA && x.songB===entry.songB && (x.nameA||"")===entry.nameA && (x.nameB||"")===entry.nameB);
   const id = same ? same.id : ("cmp_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7));
   const doc=Object.assign({kind:"comparison", createdAt:Date.now()}, entry);
   try{
@@ -953,15 +963,15 @@ async function deleteArchive(id){
 }
 function renderArchive(){
   const q=SongEngine.normLine($("archSearch").value||"");
-  const items=archive.items.filter(x=>!q || SongEngine.normLine((x.songA||"")+" "+(x.songB||"")).includes(q));
+  const items=archive.items.filter(x=>!q || SongEngine.normLine([x.nameA,x.nameB,x.songA,x.songB].map(v=>String(v||"")).join(" ")).includes(q));
   if (!archive.items.length){ $("archList").innerHTML=`<p class="kind">עוד אין השוואות שמורות.</p>`; return; }
   if (!items.length){ $("archList").innerHTML=`<p class="kind">אין השוואות שתואמות לחיפוש.</p>`; return; }
   $("archList").innerHTML=items.map(x=>{
     const d=new Date(Number(x.createdAt)||0);
     const when=isNaN(d)? "" : d.toLocaleString("he-IL",{dateStyle:"short",timeStyle:"short"});
     const sc = x.sufficient && typeof x.score==="number" ? `<span class="ascore">${Math.round(x.score)}%</span>` : `<span class="kind">אין מספיק ראיות</span>`;
-    return `<div class="arow" data-id="${esc(x.id)}"><div><div class="atitle" dir="auto">${esc(firstLine(x.songA||""))}</div>
-      <div class="atitle" dir="auto" style="font-weight:400">מול: ${esc(firstLine(x.songB||""))}</div>
+    return `<div class="arow" data-id="${esc(x.id)}"><div><div class="atitle" dir="auto">${esc(String(x.nameA||"")||firstLine(String(x.songA||"")))}</div>
+      <div class="atitle" dir="auto" style="font-weight:400">מול: ${esc(String(x.nameB||"")||firstLine(String(x.songB||"")))}</div>
       <div class="ameta">${sc} · ${esc(when)}${x.deep?" · כולל קריאת הקשר":""}</div></div>
       <div class="abtns"><button type="button" data-act="open">פתח</button><button type="button" data-act="del">מחק</button></div></div>`;
   }).join("");
@@ -978,8 +988,10 @@ $("archList").addEventListener("click", e=>{
 });
 function openFromArchive(item){
   $("songA").value=String(item.songA||""); $("songB").value=String(item.songB||""); updateCount("A"); updateCount("B");
+  const names={A:String(item.nameA||"").slice(0,80), B:String(item.nameB||"").slice(0,80)};
+  $("nameA").value=names.A; $("nameB").value=names.B; curNames=names;
   try{
-    const res=SongEngine.compare(item.songA||"", item.songB||"");
+    const res=SongEngine.compare(String(item.songA||""), String(item.songB||""), names);
     res.finalScore=res.score; res.explanationFinal=res.explanation; res.suggestionsFinal=res.suggestions;
     let note=`נפתח מהארכיון.`;
     if (item.deep && typeof item.deep==="object"){ const dropped=mergeDeep(res,item.deep,item.songA,item.songB); if (dropped) note+=` ${dropped} ממצאים הושמטו כי הציטוט לא נמצא בשיר.`; }
@@ -993,6 +1005,8 @@ let running=false;
 async function run(){
   if (running) return;
   const textA=$("songA").value, textB=$("songB").value;
+  const names={A:$("nameA").value.trim().slice(0,80), B:$("nameB").value.trim().slice(0,80)};
+  curNames=names;
   const ca=SongEngine.counts(textA), cb=SongEngine.counts(textB);
   let bad=false;
   for (const [side,c] of [["A",ca],["B",cb]]){
@@ -1003,7 +1017,7 @@ async function run(){
   running=true; $("compareBtn").disabled=true; $("status").innerHTML=`<span class="spin"></span> מנתח…`;
   let res, deepData=null;
   try{
-    res = SongEngine.compare(textA,textB);
+    res = SongEngine.compare(textA,textB,names);
     res.finalScore=res.score; res.explanationFinal=res.explanation; res.suggestionsFinal=res.suggestions;
     render(res);
   }catch(err){
@@ -1014,7 +1028,7 @@ async function run(){
   if (sample && $("deep").checked){
     $("status").innerHTML=`<span class="spin"></span> מעמיק בקריאה לפי הקשר…`;
     try{
-      const d = await deepRead(textA,textB,res);
+      const d = await deepRead(textA,textB,res,names);
       if (!d || typeof d!=="object") throw new Error("תשובה לא תקינה");
       const dropped = mergeDeep(res,d,textA,textB); deepData=d;
       render(res, dropped? `${dropped} ממצאים מהקריאה לפי הקשר הושמטו כי הציטוט שלהם לא נמצא בשיר.` : "");
@@ -1029,7 +1043,7 @@ async function run(){
   }
   running=false; $("compareBtn").disabled=false; $("status").textContent="";
   const sv=document.createElement("p"); sv.id="savedNote"; sv.className="kind"; $("scoreCard").after(sv);
-  await saveToArchive({songA:textA, songB:textB, titleA:firstLine(textA), titleB:firstLine(textB),
+  await saveToArchive({songA:textA, songB:textB, nameA:names.A, nameB:names.B, titleA:firstLine(textA), titleB:firstLine(textB),
     score: res.sufficient ? res.finalScore : null, sufficient: !!res.sufficient,
     explanation: res.explanationFinal, deep: deepData});
 }
@@ -1066,6 +1080,7 @@ I guess I always will
 
 I still set the table for two
 just in case you come home`;
+  $("nameA").value="אור במסדרון"; $("nameB").value="Table for Two";
   updateCount("A"); updateCount("B");
 });
 </script>

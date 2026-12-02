@@ -207,6 +207,25 @@ with sync_playwright() as p:
     results["after_delete"]=pg.eval_on_selector_all("#archList .arow", "r=>r.length")
     if results["after_delete"]!=1: fails.append("delete failed")
 
+    # song names
+    pg.fill("#nameA", "אור במסדרון"); pg.fill("#nameB", "Table <for> Two")
+    pg.fill("#songA", HE_WAIT); pg.fill("#songB", EN_TABLE); pg.click("#compareBtn")
+    pg.wait_for_selector("#savedNote:has-text('נשמרה')", timeout=5000)
+    th = pg.eval_on_selector_all("#sharedTable th", "t=>t.map(x=>x.textContent)")
+    sv = pg.inner_text("#songsView")
+    arch = pg.inner_text("#archList")
+    results["names"] = {"th": th, "arch_has": "Table <for> Two" in arch}
+    if "אור במסדרון" not in th or "Table <for> Two" not in th: fails.append(f"names missing in table header {th}")
+    if "Table <for> Two" not in sv: fails.append("name missing in songs view (or not escaped as text)")
+    if not results["names"]["arch_has"]: fails.append("name missing in archive")
+    pg.fill("#archSearch", "table <for>")
+    if pg.eval_on_selector_all("#archList .arow", "r=>r.length") != 1: fails.append("archive search by name failed")
+    pg.fill("#archSearch", "")
+    pg.fill("#nameA", ""); pg.fill("#nameB", "")
+    pg.click("#archList .arow:nth-child(1) button[data-act=open]"); pg.wait_for_selector("#scoreCard")
+    if pg.input_value("#nameB") != "Table <for> Two": fails.append("name not restored from archive")
+    pg.fill("#nameA", ""); pg.fill("#nameB", "")
+
     pg.fill("#songA", HE_WAIT); pg.fill("#songB", EN_TABLE); pg.click("#compareBtn")
     pg.wait_for_selector("#scoreCard")
     pg.set_viewport_size({"width": 1200, "height": 1800})
