@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>השוואת מילות שירים</title>
+<style>
+  :root{
+    --bg:#f7f5f1; --card:#fff; --ink:#1e1b18; --muted:#6b645c; --line:#e4dfd7;
+    --accent:#3d5a80; --accent-2:#ee6c4d; --ok:#2a7a4f; --warn:#a8641c; --err:#b3261e;
+    --a:#3d5a80; --b:#8a4f7d;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme=light]){ --bg:#16181c; --card:#1f2228; --ink:#ece8e2; --muted:#a19a91; --line:#33373e;
+      --accent:#8fb3e0; --accent-2:#f08a70; --ok:#6fcf97; --warn:#e0a95b; --err:#ff8a80; --a:#8fb3e0; --b:#d39bc7; }
+  }
+  :root[data-theme=dark]{ --bg:#16181c; --card:#1f2228; --ink:#ece8e2; --muted:#a19a91; --line:#33373e;
+      --accent:#8fb3e0; --accent-2:#f08a70; --ok:#6fcf97; --warn:#e0a95b; --err:#ff8a80; --a:#8fb3e0; --b:#d39bc7; }
+  :root{color-scheme:light dark} :root[data-theme=light]{color-scheme:light} :root[data-theme=dark]{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Assistant","Rubik","Segoe UI",Arial,sans-serif}
+  main{max-width:1100px;margin:0 auto;padding:24px 16px 64px}
+  h1{font-size:1.7rem;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 20px}
+  .inputs{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:760px){.inputs{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  label.h{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;margin-bottom:8px}
+  .tag{display:inline-block;width:22px;height:22px;border-radius:50%;color:#fff;text-align:center;line-height:22px;font-size:.8rem;margin-inline-end:6px}
+  .tagA{background:var(--a)} .tagB{background:var(--b)}
+  textarea{width:100%;min-height:280px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;
+    font:inherit;background:transparent;color:inherit;unicode-bidi:plaintext;white-space:pre-wrap}
+  textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .counts{color:var(--muted);font-size:.9rem;margin-top:6px}
+  .counts.err{color:var(--err)}
+  .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:18px 0}
+  button{font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;padding:10px 22px}
+  button:disabled{opacity:.55;cursor:default}
+  .toggle{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:.95rem}
+  .hidden{display:none!important}
+  #status{color:var(--muted)}
+  .score{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+  .pct{font-size:3rem;font-weight:800;line-height:1;color:var(--accent)}
+  .pct.na{font-size:1.4rem;color:var(--warn)}
+  .bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;width:220px}
+  .bar>span{display:block;height:100%;background:var(--accent)}
+  .explain{flex:1;min-width:240px}
+  h2{font-size:1.25rem;margin:28px 0 10px}
+  h3{font-size:1.05rem;margin:0 0 8px}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;text-align:start}
+  th{font-size:.9rem;color:var(--muted);background:color-mix(in srgb,var(--line) 35%,transparent)}
+  tr:last-child td{border-bottom:none}
+  .q{display:block;unicode-bidi:plaintext;font-style:italic}
+  .ref{display:block;color:var(--muted);font-size:.8rem;font-style:normal}
+  .pill{display:inline-block;font-size:.75rem;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);margin-inline-start:6px;white-space:nowrap}
+  .pill.interp{border-color:var(--warn);color:var(--warn)}
+  .pill.ctx{border-color:var(--accent);color:var(--accent)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:760px){.two{grid-template-columns:1fr} th:nth-child(4),td:nth-child(4){display:none}}
+  ul.find{list-style:none;padding:0;margin:0}
+  ul.find li{padding:8px 0;border-bottom:1px dashed var(--line)}
+  ul.find li:last-child{border-bottom:none}
+  .kind{font-size:.75rem;color:var(--muted)}
+  ol.sugg{padding-inline-start:20px} ol.sugg li{margin-bottom:14px}
+  .notice{border-radius:10px;padding:12px 14px;margin:12px 0;border:1px solid var(--warn);color:var(--ink);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+  .error{border:1px solid var(--err);background:color-mix(in srgb,var(--err) 10%,transparent);border-radius:12px;padding:16px}
+  .error h3{color:var(--err)}
+  .songs-view{white-space:normal}
+  /* מבט על השירים עם סימונים */
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
+  .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:.9rem;background:var(--card);cursor:pointer;user-select:none}
+  .chip input{margin:0}
+  .legend{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+  .lg{border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:.85rem;background:var(--card);cursor:pointer;color:var(--ink)}
+  .lg i{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c);vertical-align:-1px;margin-inline-end:5px}
+  .lg.both{font-weight:700}
+  .lg.active{outline:2px solid var(--accent)}
+  .sv{line-height:2}
+  .sv .stz{margin-bottom:14px}
+  .sv .ln{display:block;unicode-bidi:plaintext}
+  .sv .w{border-radius:4px;padding:0 1px}
+  .sv.on-themes .w.c{background:var(--c)}
+  .sv.on-themes .w.c.dim{background:none}
+  .sv.on-words .w.rp{text-decoration:underline dotted 2px var(--muted);text-underline-offset:4px}
+  .sv.on-words .w.sh{text-decoration:underline solid 3px var(--accent-2);text-underline-offset:4px}
+  .sv.on-rhyme .w.rh{outline:2px solid var(--r);outline-offset:1px}
+  .rb{display:none;font-size:.72rem;font-weight:700;color:#fff;background:var(--r);border-radius:4px;padding:0 5px;margin-inline-start:6px;vertical-align:1px}
+  .sv.on-rhyme .rb{display:inline-block}
+  .key{color:var(--muted);font-size:.85rem;margin:0 0 10px}
+  .key b{color:var(--ink)}
+  .ul-solid{text-decoration:underline solid 3px var(--accent-2);text-underline-offset:4px}
+  .ul-dot{text-decoration:underline dotted 2px var(--muted);text-underline-offset:4px}
+  /* ארכיון */
+  #archive .arow{display:grid;grid-template-columns:1fr auto;gap:8px 14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  #archive .arow:last-child{border-bottom:none}
+  #archive .atitle{font-weight:700;unicode-bidi:plaintext}
+  #archive .ameta{color:var(--muted);font-size:.85rem}
+  #archive .abtns{display:flex;gap:6px}
+  #archive .ascore{font-weight:800;color:var(--accent)}
+  #archSearch{font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:transparent;color:inherit;width:min(320px,100%)}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 0.8s linear infinite;vertical-align:-2px}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<main>
+  <h1>השוואת מילות שירים</h1>
+  <p class="sub">הדביקו שני שירים מלאים, בעברית, באנגלית או בשילוב. הכלי מנתח כל שיר בנפרד, מזהה נושאים ודימויים חוזרים, מעריך עד כמה השירים קרובים בתוכן ומציע איך לחדד את הייחוד של כל אחד.</p>
+
+  <section class="inputs">
+    <div class="card">
+      <label class="h" for="songA"><span><span class="tag tagA">א</span>שיר א׳</span></label>
+      <textarea id="songA" dir="auto" spellcheck="false" placeholder="הדביקו כאן את מילות השיר הראשון. שורה ריקה מפרידה בין בתים."></textarea>
+      <div class="counts" id="countA" aria-live="polite">0 מילים · 0 שורות</div>
+    </div>
+    <div class="card">
+      <label class="h" for="songB"><span><span class="tag tagB">ב</span>שיר ב׳</span></label>
+      <textarea id="songB" dir="auto" spellcheck="false" placeholder="Paste the second song here · או את השיר השני"></textarea>
+      <div class="counts" id="countB" aria-live="polite">0 מילים · 0 שורות</div>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button class="primary" id="compareBtn" type="button">השווה בין השירים</button>
+    <label class="toggle hidden" id="deepWrap"><input type="checkbox" id="deep" checked> העמקה בעזרת Claude (קריאה לפי הקשר)</label>
+    <button id="sampleBtn" type="button">טען דוגמה</button>
+    <span id="status" aria-live="polite"></span>
+  </div>
+
+  <section id="results" aria-live="polite"></section>
+
+  <section id="archive" class="card" style="margin-top:32px">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
+      <h2 style="margin:0">ארכיון השוואות</h2>
+      <input id="archSearch" type="search" placeholder="חיפוש לפי מילה מהשירים" aria-label="חיפוש בארכיון">
+    </div>
+    <p class="key" id="archNote" style="margin-top:6px">כל השוואה שמסתיימת נשמרת כאן אוטומטית.</p>
+    <div id="archList"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ============================================================
+   מנוע הניתוח
+   ============================================================ */
+const SongEngine = (() => {
+
+  // ---------- נרמול ----------
+  const NIQQUD = /[֑-ֽֿ-ׇ]/g;
+  const FINALS = {"ך":"כ","ם":"מ","ן":"נ","ף":"פ","ץ":"צ"};
+  const HEB_PREFIX = "ושהבכלמ";
+  const HEB_SUFFIX = ["", "י","ך","ו","ה","נו","כם","הם","ות","ים","יו","ייך","יך","ת","תי","תם"];
+
+  function normHe(s){
+    return s.replace(NIQQUD,"").replace(/־/g," ").replace(/[ךםןףץ]/g,c=>FINALS[c]);
+  }
+  function normLine(s){
+    return normHe(String(s).toLowerCase())
+      .replace(/[’'`]/g,"")
+      .replace(/[^א-תa-z0-9\s]/g," ")
+      .replace(/\s+/g," ").trim();
+  }
+  function stemEn(w){
+    if (w.length>5 && w.endsWith("ies")) return w.slice(0,-3)+"y";
+    if (w.length>5 && w.endsWith("ing")) { let b=w.slice(0,-3); if (/(.)\1$/.test(b)) b=b.slice(0,-1); return b; }
+    if (w.length>4 && w.endsWith("ed")) { let b=w.slice(0,-2); if (/(.)\1$/.test(b)) b=b.slice(0,-1); return b; }
+    if (w.length>4 && w.endsWith("es") && /(sh|ch|ss|x)es$/.test(w)) return w.slice(0,-2);
+    if (w.length>3 && w.endsWith("s") && !w.endsWith("ss")) return w.slice(0,-1);
+    return w;
+  }
+  function heVariants(tok){
+    const out=[tok]; let t=tok;
+    for (let i=0;i<3;i++){
+      if (t.length>2 && HEB_PREFIX.includes(t[0])) { t=t.slice(1); out.push(t); } else break;
+    }
+    return out;
+  }
+  function tokenize(normed){
+    return normed.split(" ").filter(Boolean).map(t=>{
+      if (/[א-ת]/.test(t)) return {lang:"he", raw:t, vars:heVariants(t)};
+      return {lang:"en", raw:t, stem:stemEn(t)};
+    });
+  }
+
+  // ---------- מילון מושגים ----------
+  // type: theme = נושא רחב; motif = דימוי מוחשי. family = משפחת משמעות לקרבה חלקית.
+  // בעברית: גזע = התאמת תחילית (אחרי הסרת אותיות שימוש); "=" = מילה מדויקת עם סיומת כינוי; רווח = צירוף.
+  // באנגלית: מילה = השוואת גזע; "*" בסוף = תחילית; רווח = צירוף.
+  const C = [
+    // ---- נושאים ----
+    {id:"longing",type:"theme",fam:"loss",label:"געגוע",en:"longing",desc:"כמיהה למישהו או למשהו שאיננו",
+      he:["געגוע","מתגעגע","התגעגע","להתגעגע","אתגעגע","חסר לי","חסרה לי","חסרים לי","כמיהה","כמה אלי","נכספ","משתוקק"],
+      en:["miss","missing","longing*","long for","yearn*","ache for","pine for","wish you were"]},
+    {id:"parting",type:"theme",fam:"loss",label:"פרידה",en:"parting",desc:"רגע העזיבה או הפרידה עצמו",
+      he:["פרידה","נפרד","להיפרד","נפרדנו","עזבת","עזבה","עזב","הלכת","הלכה ממני","הלך ממני","שלום אחרון","סגרת את הדלת","ארזת","יצאת מחיי","טרקת"],
+      en:["goodbye","good bye","farewell","walked away","walk away","left me","you left","you're gone","youre gone","since you","break up","broke up","apart","packed your","said goodbye","slammed the door","leaving"]},
+    {id:"waiting",type:"theme",fam:"loss",label:"ציפייה לשיבה",en:"waiting for a return",desc:"המתנה לכך שאדם יחזור",
+      he:["מחכה","חיכיתי","אחכה","לחכות","מחכים","תחזור","תחזרי","שתחזור","שתחזרי","עד שתבוא","עד שתבואי","כשתחזור","כשתחזרי","תשוב","תשובי","ישוב","מצפה","ציפיתי"],
+      en:["wait","waiting","waited","come back","coming back","come home","return","until you","when you return","coming home","coming back","still here for","keep waiting","till you come"]},
+    {id:"absence",type:"theme",fam:"loss",label:"היעדרות וריק",en:"absence",desc:"החלל שנשאר אחרי שמישהו חסר",
+      he:["בלעדיך","בלעדייך","בלעדיו","אין אותך","ריק","ריקה","ריקים","חלל","חסרה","מקומך","המקום שלך","שקט מדי"],
+      en:["without you","empty","emptiness","hollow","no one there","nobody there","your side of","space you left","too quiet","absence"]},
+    {id:"loneliness",type:"theme",fam:"loss",label:"בדידות",en:"loneliness",desc:"תחושת לבד",
+      he:["לבד","בודד","בודדה","בדידות","אף אחד","לבדי","אין איש"],
+      en:["alone","lonely","loneliness","by myself","no one","nobody","on my own"]},
+    {id:"memory",type:"theme",fam:"loss",label:"זיכרון ונוסטלגיה",en:"memory",desc:"מבט לאחור אל מה שהיה",
+      he:["זוכר","זוכרת","זכרתי","זיכרון","זכרונות","זכרון","פעם היינו","אז היינו","הימים ההם","לא שוכח","לא שוכחת","מזכיר לי","מזכירה לי"],
+      en:["remember","memory","memories","used to","back then","those days","reminds me","never forget","the way we were"]},
+    {id:"grief",type:"theme",fam:"loss",label:"אבל ומוות",en:"grief",desc:"מוות ואבל",
+      he:["מוות","=מת","מתה","קבר","אבלות","לוויה","הלך לעולמו","נפטר","בית עלמין","מצבה","שבעה"],
+      en:["grave","funeral","died","death","mourn*","rest in peace","cemetery","headstone"]},
+    {id:"love",type:"theme",fam:"love",label:"אהבה",en:"love",desc:"אהבה בין אנשים",
+      he:["אהבה","אהבת","אוהב","אוהבת","אהבתי","אהובה","אהובי","מאוהב","=נשיקה","לנשק","חיבוק","מחבק"],
+      en:["love","lover","darling","kiss","hold you","in your arms","my baby","sweetheart","adore"]},
+    {id:"hope",type:"theme",fam:"uplift",label:"תקווה",en:"hope",desc:"אמונה שמשהו טוב עוד יקרה",
+      he:["תקווה","מקווה","מקווים","קיוויתי","אולי מחר","עוד יהיה טוב","יהיה טוב","אור בקצה","עוד נצליח","יום חדש"],
+      en:["hope","hoping","someday","some day","tomorrow will","better days","new day","light at the end","it'll be alright","itll be alright","believe"]},
+    {id:"freedom",type:"theme",fam:"uplift",label:"חופש ובריחה",en:"freedom",desc:"השתחררות ויציאה לדרך",
+      he:["חופש","חופשי","חופשיה","לברוח","בורח","בורחת","לעוף","משתחרר","אין גבולות","בלי גבולות"],
+      en:["free","freedom","escape","run away","break free","no limits","let go","fly away"]},
+    {id:"joy",type:"theme",fam:"joy",label:"שמחה וחגיגה",en:"celebration",desc:"שמחה, ריקוד ומסיבה",
+      he:["שמחה","שמח","שמחים","לרקוד","רוקד","רוקדת","רוקדים","ריקוד","מסיבה","לחגוג","חוגגים","צוחק","צוחקת","צחוק","כיף","ווליום"],
+      en:["dance","dancing","party","celebrate","joy","laugh","laughing","fun","turn it up","good time","good times","all night long","jump","hands up"]},
+    {id:"home",type:"theme",fam:"home",label:"בית ושייכות",en:"home",desc:"בית ותחושת שייכות",
+      he:["הביתה","בבית","=בית","שורשים","שייך","שייכת","מקום שלי"],
+      en:["home","belong","roots","where i belong"]},
+    {id:"time",type:"theme",fam:"time",label:"חלוף הזמן",en:"passing time",desc:"שנים וזמן שעוברים",
+      he:["שנים","השנים","הזמן","זמן עובר","מזדקן","מזדקנת","עונות","חולף","חולפים"],
+      en:["years","time goes","time flies","getting older","growing old","seasons","passing by","so long ago"]},
+    {id:"regret",type:"theme",fam:"regret",label:"חרטה ואשמה",en:"regret",desc:"חרטה ובקשת סליחה",
+      he:["מצטער","מצטערת","סליחה","חרטה","טעיתי","אשמה","אשם","הלוואי ש","לו רק"],
+      en:["sorry","regret","forgive","my fault","mistake","if only","should have","shouldve"]},
+    {id:"anger",type:"theme",fam:"conflict",label:"כעס ועימות",en:"anger",desc:"כעס, ריב ועימות",
+      he:["כועס","כועסת","כעס","שנאה","שונא","שונאת","צועק","צועקת","מריבה","רבנו","מלחמה"],
+      en:["angry","anger","hate","scream","fight","war","rage","yelling"]},
+    {id:"faith",type:"theme",fam:"faith",label:"אמונה ותפילה",en:"faith",desc:"תפילה ופנייה לאל",
+      he:["תפילה","מתפלל","מתפללת","אלוהים","אלוקים","בורא","אמונה","מאמין","מאמינה"],
+      en:["pray","prayer","god","heaven","faith","lord","amen"]},
+    {id:"strength",type:"theme",fam:"uplift",label:"כוח והתחזקות",en:"self-strength",desc:"עמידה, התחזקות ויכולת לקום",
+      he:["חזק","חזקה","מתחזק","לקום","קם שוב","קמה שוב","לא אשבר","לא נשבר","אני יכול","אני יכולה","לא מוותר","לא מוותרת"],
+      en:["strong","stronger","rise","stand up","wont break","won't break","i can","never give up","fighter"]},
+    {id:"struggle",type:"theme",fam:"struggle",label:"מאבק יומיומי",en:"daily struggle",desc:"עבודה, עייפות ושגרה קשה",
+      he:["עבודה","משמרת","משכורת","עייף","עייפה","שכר דירה","חשבונות","מינוס"],
+      en:["work","job","shift","rent","tired","bills","paycheck"]},
+
+    // ---- דימויים מוחשיים ----
+    {id:"door",type:"motif",fam:"domestic",label:"דלת וסף",en:"door / threshold",desc:"הדלת כגבול בין נוכחות להיעדרות",
+      he:["דלת","דלתות","מפתן","מפתח","סף הבית","ידית","=סף"],
+      en:["door","doorway","doorstep","threshold","key","keys","porch"]},
+    {id:"chair",type:"motif",fam:"domestic",label:"כיסא",en:"chair",desc:"מקום ישיבה שמסמן נוכחות או חסר",
+      he:["כיסא","כסא","כיסאות","ספה"],en:["chair","seat","couch","sofa"]},
+    {id:"light",type:"motif",fam:"domestic",label:"אור שנשאר דולק",en:"light left on",desc:"אור בבית כסימן לכך שמישהו מחכה או נזכר",
+      he:["=אור","אורות","מנורה","מנורות","=נר","נרות","דולק","דולקת","מסדרון","פנס"],
+      en:["light","lights","lamp","candle","porch light","lit","glow"]},
+    {id:"table",type:"motif",fam:"domestic",label:"שולחן וארוחה",en:"table / meal",desc:"ארוחה או שולחן ערוך כטקס משותף",
+      he:["שולחן","צלחת","צלחות","ארוחה","ארוחת","=כוס","כוסות","סכו\"ם","מזלג","קפה"],
+      en:["table","plate","plates","dinner","supper","cup","glass","fork","coffee","for two"]},
+    {id:"bed",type:"motif",fam:"domestic",label:"מיטה וכרית",en:"bed / pillow",desc:"המיטה כמקום אינטימי שנשאר חצי ריק",
+      he:["מיטה","כרית","סדין","שמיכה","הצד שלך"],en:["bed","pillow","sheets","blanket"]},
+    {id:"window",type:"motif",fam:"domestic",label:"חלון",en:"window",desc:"מבט החוצה, ציפייה מבעד לזכוכית",
+      he:["חלון","חלונות","תריס","וילון"],en:["window","windows","curtain","blinds"]},
+    {id:"clothes",type:"motif",fam:"domestic",label:"בגדים וריח שנשארו",en:"clothes / scent",desc:"חפצים או ריח של אדם שנשארו אחריו",
+      he:["מעיל","חולצה","סוודר","=ריח","הריח","בושם","בגדים"],en:["coat","shirt","sweater","scent","smell","perfume","jacket"]},
+    {id:"photo",type:"motif",fam:"memoryobj",label:"תמונה",en:"photograph",desc:"תמונה כשריד של עבר",
+      he:["תמונה","תמונות","צילום","אלבום","מסגרת"],en:["photo","photograph","picture","polaroid","frame"]},
+    {id:"phone",type:"motif",fam:"memoryobj",label:"טלפון ומכתב",en:"phone / letter",desc:"ניסיון לתקשר: שיחה, הודעה או מכתב",
+      he:["טלפון","מכתב","הודעה","הודעות","שיחה","צלצול","מתקשר","מתקשרת","להתקשר"],
+      en:["phone","letter","call","calling","message","text","voicemail","ring"]},
+    {id:"road",type:"motif",fam:"travel",label:"דרך הביתה",en:"road / way home",desc:"הדרך כמסלול של עזיבה או שיבה",
+      he:["=דרך","הדרך","כביש","שביל","רחוב","צומת","הדרך הביתה"],
+      en:["road","highway","path","way home","street","miles","driveway"]},
+    {id:"train",type:"motif",fam:"travel",label:"נסיעה ותחנה",en:"train / station",desc:"תחנה, רכבת או מזוודה – רגע של יציאה",
+      he:["רכבת","תחנה","מטוס","מזוודה","שדה תעופה","אוטובוס","נמל"],
+      en:["train","station","plane","suitcase","airport","bus","platform"]},
+    {id:"rain",type:"motif",fam:"weather",label:"גשם וסערה",en:"rain / storm",desc:"מזג אוויר סוער כמראה לרגש",
+      he:["גשם","גשמים","סערה","=ענן","עננים","טיפות","רעם","ברק"],en:["rain","storm","cloud","clouds","thunder","drops"]},
+    {id:"sea",type:"motif",fam:"nature",label:"ים וגלים",en:"sea / waves",desc:"הים כמרחב פתוח או כוח סוחף",
+      he:["=ים","הים","גלים","=גל","חוף","חול","מלח"],en:["sea","ocean","wave","waves","shore","beach","sand","tide"]},
+    {id:"night",type:"motif",fam:"sky",label:"לילה וחושך",en:"night / dark",desc:"הלילה כזמן של בדידות או מחשבות",
+      he:["לילה","לילות","חושך","חשוך","חצות","ערב"],en:["night","dark","darkness","midnight","evening","tonight"]},
+    {id:"sun",type:"motif",fam:"sky",label:"שמש ובוקר",en:"sun / morning",desc:"אור יום ובוקר כהתחלה חדשה",
+      he:["שמש","בוקר","זריחה","שחר","קיץ"],en:["sun","sunshine","morning","sunrise","dawn","summer"]},
+    {id:"stars",type:"motif",fam:"sky",label:"ירח וכוכבים",en:"moon / stars",desc:"שמי לילה כמשאלה או מרחק",
+      he:["ירח","כוכב","כוכבים","שמיים","שמים"],en:["moon","star","stars","sky"]},
+    {id:"tears",type:"motif",fam:"body",label:"דמעות ובכי",en:"tears",desc:"בכי כביטוי גופני לכאב",
+      he:["דמעה","דמעות","בוכה","בכיתי","בכי","לבכות"],en:["tear","tears","cry","crying","cried","weep"]},
+    {id:"heart",type:"motif",fam:"body",label:"לב",en:"heart",desc:"הלב כמושב הרגש",
+      he:["=לב","הלב","לבי","ליבי","לבך","ליבך"],en:["heart","heartbeat","heartache"]},
+    {id:"clock",type:"motif",fam:"time",label:"שעון",en:"clock",desc:"שעון שמודד המתנה או זמן שאבד",
+      he:["שעון","מחוגים","מתקתק","שעות"],en:["clock","ticking","hours","hands of time"]},
+    {id:"music",type:"motif",fam:"joy",label:"מוזיקה ושיר",en:"music",desc:"מוזיקה, רדיו או שיר בתוך השיר",
+      he:["=שיר","שירים","מנגינה","גיטרה","רדיו","תופים","בס","דיג'יי","דיגיי","פלייליסט"],
+      en:["song","melody","guitar","radio","drum","drums","bass","dj","playlist","beat"]},
+    {id:"fire",type:"motif",fam:"body",label:"אש ובעירה",en:"fire",desc:"אש כתשוקה או הרס",
+      he:["=אש","בוער","בוערת","שורף","שורפת","להבה","גחלים"],en:["fire","burn","burning","flame","flames"]},
+    {id:"garden",type:"motif",fam:"nature",label:"פרח, עץ וגינה",en:"flowers / garden",desc:"צמיחה ונבילה בטבע",
+      he:["פרח","פרחים","גינה","=עץ","עצים","שורש","עלים","עציץ","ורד"],en:["flower","flowers","garden","tree","trees","rose"]},
+    {id:"city",type:"motif",fam:"travel",label:"עיר ורחובותיה",en:"city streets",desc:"העיר כרקע לחיים ולתנועה",
+      he:["העיר","=עיר","שכונה","נאון","מועדון","בר"],en:["city","neon","club","downtown","bar"]},
+    {id:"birds",type:"motif",fam:"uplift",label:"ציפור וכנפיים",en:"bird / wings",desc:"ציפור כסמל לחופש או לנדידה",
+      he:["ציפור","ציפורים","כנף","כנפיים","נודדת"],en:["bird","birds","wing","wings"]},
+  ];
+  const CONCEPTS = Object.fromEntries(C.map(c=>[c.id,c]));
+
+  // הכנת דפוסים מנורמלים
+  for (const c of C){
+    c._he = c.he.map(p=>{
+      const exact = p.startsWith("="); const s = normLine(exact? p.slice(1): p);
+      return {s, exact, multi:s.includes(" ")};
+    });
+    c._en = c.en.map(p=>{
+      const pref = p.endsWith("*"); const s = normLine(pref? p.slice(0,-1): p);
+      return {s, pref, multi:s.includes(" "), stem:stemEn(s)};
+    });
+  }
+
+  function matchHe(tokVars, pat){
+    // מילים קצרות (ים, לב, אש): מסירים לכל היותר אות שימוש אחת מתוך ו/ה/ב/ל, כדי ש„שמים” לא ייקרא „ים”
+    if (pat.s.length<=2){
+      const raw=tokVars[0];
+      tokVars = [raw].concat(raw.length>2 && "והבל".includes(raw[0]) ? [raw.slice(1)] : []);
+    }
+    for (const v of tokVars){
+      if (pat.exact || pat.s.length < 3){
+        if (v===pat.s) return true;
+        if (v.startsWith(pat.s) && HEB_SUFFIX.includes(v.slice(pat.s.length))) return true;
+      } else if (v.startsWith(pat.s)) return true;
+    }
+    return false;
+  }
+  function matchLine(concept, normed, toks){
+    const hits=[];
+    const padded = " "+normed+" ";
+    for (const p of concept._he){
+      if (p.multi){
+        if (normed.includes(p.s)) hits.push(p.s);
+      } else if (toks.some(t=>t.lang==="he" && matchHe(t.vars,p))) hits.push(p.s);
+    }
+    for (const p of concept._en){
+      if (p.multi){
+        if (padded.includes(" "+p.s+" ") || padded.includes(" "+p.s)) hits.push(p.s);
+      } else if (toks.some(t=>t.lang==="en" && (p.pref ? t.raw.startsWith(p.s) : (t.raw===p.s || t.stem===p.stem)))) hits.push(p.s);
+    }
+    return hits;
+  }
+
+  // ---------- קריאה לפי הקשר: מחוות הכנה לשובו של אדם ----------
+  const DOMESTIC = ["light","table","door","chair","bed","clothes","window"];
+  const KEEP_MARKERS_HE = ["עדיין","עוד","השארתי","משאיר","משאירה","השארת","לשניים","בשבילך","בשבילו","שלך","לך","לא סוגר","לא סוגרת","לא מכבה","לא מכבה","פתוח","פתוחה","מוכן","מוכנה"];
+  const KEEP_MARKERS_EN = ["still","for two","for you","left on","leave on","leave the","keep the","kept","your plate","your side","unlocked","open","just in case","in case you"];
+  function keepingGesture(normed, toks, motifIds){
+    if (!motifIds.some(m=>DOMESTIC.includes(m))) return false;
+    const heHit = toks.some(t=>t.lang==="he" && KEEP_MARKERS_HE.some(m=>!m.includes(" ") && t.vars.includes(normLine(m))))
+      || KEEP_MARKERS_HE.some(m=>m.includes(" ") && normed.includes(normLine(m)));
+    const padded=" "+normed+" ";
+    const enHit = KEEP_MARKERS_EN.some(m=>padded.includes(" "+m+" ") || padded.includes(" "+m));
+    return heHit || enHit;
+  }
+
+  // ---------- פירוק שורה למילים (לצביעה) ----------
+  const WORD_RE=/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’״"\-]*/gu;
+  function segmentLine(text){
+    const segs=[]; let last=0;
+    for (const m of text.matchAll(WORD_RE)){
+      if (m.index>last) segs.push({t:text.slice(last,m.index)});
+      segs.push({t:m[0], w:true, toks:tokenize(normLine(m[0])), c:[]});
+      last=m.index+m[0].length;
+    }
+    if (last<text.length) segs.push({t:text.slice(last)});
+    return segs;
+  }
+  function tokMatch(tok,p,lang){
+    if (lang==="he") return tok.lang==="he" && matchHe(tok.vars,p);
+    return tok.lang==="en" && (p.pref ? tok.raw.startsWith(p.s) : (tok.raw===p.s || tok.stem===p.stem));
+  }
+  function markLine(line, ids){
+    const flat=[]; line.segs.forEach((sg,si)=>{ if (sg.w) sg.toks.forEach(t=>flat.push({t,si})); });
+    for (const id of ids){
+      const c=CONCEPTS[id];
+      const mark=si=>{ const sg=line.segs[si]; if (!sg.c.includes(id)) sg.c.push(id); };
+      for (const [lang,list] of [["he",c._he],["en",c._en]]) for (const p of list){
+        if (!p.multi){ flat.forEach(f=>{ if (tokMatch(f.t,p,lang)) mark(f.si); }); continue; }
+        const pw=p.s.split(" ");
+        for (let i=0;i+pw.length<=flat.length;i++){
+          let ok=true;
+          for (let j=0;j<pw.length && ok;j++){
+            const r=flat[i+j].t.raw;
+            if (j===0) ok = lang==="he" ? r.endsWith(pw[j]) : r===pw[j];
+            else if (j===pw.length-1) ok = r.startsWith(pw[j]);
+            else ok = r===pw[j];
+          }
+          if (ok) for (let j=0;j<pw.length;j++) mark(flat[i+j].si);
+        }
+      }
+    }
+  }
+
+  // ---------- חרוזים ומילים זהות ----------
+  const STOP = new Set(["the","and","you","your","youre","that","with","for","but","not","are","was","were","have","has","this","all","just","like","what","when","where","from","will","into","its","his","her","she","they","them","then","than","our","out","there","here","who","how","can","cant","dont","didnt","im","ive","ill","one","too","now","yeah","ooh","got","get","been","said","say","let","some","any","every","still","only","more","back","again","about","over","know","way","feel",
+    "של","על","אני","אתה","הוא","היא","אנחנו","אתם","הם","זה","זאת","כל","עוד","לא","כן","גם","רק","מה","מי","אם","כי","אבל","יש","אין","היה","היתה","עם","לי","לך","לו","לה","לנו","שלי","שלך","שלו","שלה","שלנו","אות","אותי","אותך","אותו","אותה","כמו","עד","אז","פה","שם","הזה","הזאת","אחד","אחת","כבר","איך","למה","מאוד","שוב","היום","עכשיו","כאן","אנו","אחרי","לפני","בלי","יותר","הכל","הכול"].map(w=>normLine(w)));
+  function wordKeys(tok){
+    if (tok.lang==="en") return tok.raw.length>=3 ? [tok.stem] : [];
+    return tok.vars.filter(v=>v.length>=3);
+  }
+  const V=ch=>"aeiouy".includes(ch);
+  function rhymeKey(seg){
+    const tok=seg.toks[seg.toks.length-1]; if (!tok) return null;
+    const w=tok.raw;
+    if (tok.lang==="he"){
+      if (w.length<2) return null;
+      const n = (w.length>=4 && /(ימ|ות)$/.test(w)) ? 3 : 2;
+      return "he:"+w.slice(-n);
+    }
+    let base=w, e="";
+    if (w.length>3 && w.endsWith("e") && !V(w[w.length-2])){ base=w.slice(0,-1); e="e"; }
+    let i=base.length-1; while (i>=0 && !V(base[i])) i--;
+    if (i<0) return null;
+    while (i>0 && V(base[i-1])) i--;
+    let key=base.slice(i)+e; if (key.length<2) key=w.slice(-2);
+    return "en:"+key;
+  }
+  function crossMarks(A,B){
+    const index=s=>{ const m=new Map();
+      s.lines.forEach(l=>l.segs.forEach(sg=>{ if (!sg.w) return;
+        sg.keys=[...new Set(sg.toks.flatMap(wordKeys))].filter(k=>!STOP.has(k));
+        for (const k of sg.keys){ if (!m.has(k)) m.set(k,new Set()); m.get(k).add(l.norm); } }));
+      return m; };
+    const iA=index(A), iB=index(B);
+    const shared=new Set();
+    for (const [s,mine,other] of [[A,iA,iB],[B,iB,iA]]){
+      s.lines.forEach(l=>l.segs.forEach(sg=>{ if (!sg.w) return;
+        const k=sg.keys.find(k=>other.has(k));
+        if (k){ sg.shared=true; shared.add(k); }
+        else if (sg.keys.some(k=>mine.get(k).size>=2)) sg.rep=true; }));
+    }
+    const groups=new Map();
+    for (const [side,s] of [["A",A],["B",B]]) s.lines.forEach(l=>{
+      const ws=l.segs.filter(x=>x.w); const last=ws[ws.length-1]; if (!last) return;
+      const key=rhymeKey(last); if (!key) return;
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push({side,l,last});
+    });
+    const rhymeGroups=[]; let gi=0;
+    for (const [key,list] of groups){
+      const words=new Set(list.map(e=>e.last.toks.map(t=>t.raw).join(" ")));
+      if (words.size<2) continue;
+      const g={key, idx:gi++, sides:new Set(list.map(e=>e.side)), size:list.length};
+      rhymeGroups.push(g);
+      list.forEach(e=>{ e.last.rhyme=g.idx; e.l.rhyme=g.idx; });
+    }
+    return {rhymeGroups, sharedWordCount:shared.size};
+  }
+
+  // ---------- פירוק השיר ----------
+  function parseSong(text){
+    const raw = String(text||"").replace(/\r\n?/g,"\n");
+    const rows = raw.split("\n");
+    const lines=[]; let stanza=0, inStanza=false, lineInStanza=0;
+    for (const r of rows){
+      const t=r.trim();
+      if (!t){ if (inStanza){ stanza++; inStanza=false; } continue; }
+      if (!inStanza){ inStanza=true; lineInStanza=0; }
+      lineInStanza++;
+      lines.push({text:t, stanza, lineInStanza, idx:lines.length});
+    }
+    const stanzaCount = lines.length ? lines[lines.length-1].stanza+1 : 0;
+    // ספירת מספר הבית כך שתתחיל מ־1 ותהיה רציפה
+    return {lines, stanzaCount};
+  }
+  function counts(text){
+    const p=parseSong(text);
+    const words = (String(text||"").match(/[\p{L}\p{N}][\p{L}\p{N}'’\-״"]*/gu)||[]).length;
+    return {words, lines:p.lines.length, stanzas:p.stanzaCount};
+  }
+
+  // ---------- ניתוח שיר יחיד ----------
+  function analyzeSong(text){
+    const {lines, stanzaCount} = parseSong(text);
+    const freq={};
+    lines.forEach(l=>{ l.norm=normLine(l.text); l.toks=tokenize(l.norm); freq[l.norm]=(freq[l.norm]||0)+1; });
+    lines.forEach(l=>{ l.repeated = freq[l.norm]>1; });
+
+    const ev={}; // conceptId -> [{line, hits, interp}]
+    const add=(id,line,hits,interp)=>{ (ev[id] ||= []).push({line,hits,interp:!!interp}); };
+    for (const l of lines){
+      const motifs=[], ids=[];
+      for (const c of C){
+        const h=matchLine(c,l.norm,l.toks);
+        if (h.length){ add(c.id,l,h,false); ids.push(c.id); if (c.type==="motif") motifs.push(c.id); }
+      }
+      l.motifs=motifs;
+      l.segs=segmentLine(l.text); markLine(l,ids);
+      if (keepingGesture(l.norm,l.toks,motifs) && !(ev.waiting||[]).some(e=>e.line===l)){
+        l.gesture=true;
+      }
+    }
+    // הקריאה "מחכה לשובו" נחשבת רק אם שורות אחרות תומכות בה
+    const gestureLines = lines.filter(l=>l.gesture);
+    const supportLoss = ["parting","longing","absence","loneliness","grief","waiting"].some(id=>(ev[id]||[]).some(e=>!e.line.gesture));
+    const interpretations=[];
+    if (gestureLines.length && (supportLoss || new Set(gestureLines.map(l=>l.norm)).size>=2)){
+      for (const l of gestureLines) add("waiting",l,["(מחווה של הכנה לשובו)"],true);
+      interpretations.push("waiting");
+    }
+
+    // משקלים: חזרה על פזמון מחזקת אבל בתשואה פוחתת; פיזור על פני בתים = מרכזיות
+    const weights={}; const details={};
+    for (const [id,list] of Object.entries(ev)){
+      const uniq=new Map();
+      for (const e of list){ uniq.set(e.line.norm,(uniq.get(e.line.norm)||0)+(e.interp?0.8:1)); }
+      let raw=0; for (const v of uniq.values()) raw += Math.min(v,1) + Math.max(0,v-1)*0.5;
+      const stanzasWith=new Set(list.map(e=>e.line.stanza)).size;
+      const spread = stanzaCount? stanzasWith/stanzaCount : 0;
+      const typeW = CONCEPTS[id].type==="theme" ? 1.1 : 1;
+      weights[id] = raw*(0.6+0.8*spread)*typeW;
+      details[id] = {count:list.length, uniqueLines:uniq.size, stanzasWith, spread, interp:list.every(e=>e.interp), chorus:list.some(e=>e.line.repeated)};
+    }
+    const total = Object.values(weights).reduce((a,b)=>a+b,0);
+    const dist={}; for (const k in weights) dist[k]= total? weights[k]/total : 0;
+    const evidenceLines = new Set(Object.values(ev).flat().map(e=>e.line.idx)).size;
+    return {lines, stanzaCount, ev, weights, dist, details, interpretations, evidenceLines};
+  }
+
+  function bestEvidence(an,id,used){
+    const list=(an.ev[id]||[]).filter(e=>!used || !used.has(e.line.idx));
+    if (!list.length) return bestEvidence(an,id);
+    // מעדיף שורה לא־פרשנית, עם הכי הרבה מושגים, לא פזמון חוזר
+    return [...list].sort((a,b)=>{
+      const sa=(a.interp?0:2)+a.line.motifs.length+(a.line.repeated?0:0.5)+a.hits.length*0.3;
+      const sb=(b.interp?0:2)+b.line.motifs.length+(b.line.repeated?0:0.5)+b.hits.length*0.3;
+      return sb-sa;
+    })[0];
+  }
+
+  // ---------- השוואה ----------
+  function compare(textA,textB){
+    if (typeof window!=="undefined" && window.__forceEngineError) throw new Error("כשל מדומה במנוע (בדיקה)");
+    const A=analyzeSong(textA), B=analyzeSong(textB);
+    const ids=new Set([...Object.keys(A.dist),...Object.keys(B.dist)]);
+
+    // מספיק ראיות?
+    const enough = s => s.lines.length>=3 && s.evidenceLines>=2 && Object.keys(s.dist).length>=2;
+    const sufficient = enough(A) && enough(B);
+
+    let exact=0; const shared=[];
+    for (const id of ids){
+      if (A.dist[id] && B.dist[id]){
+        const m=Math.min(A.dist[id],B.dist[id]); exact+=m;
+        shared.push({id, weight:m, interp: A.details[id].interp || B.details[id].interp});
+      }
+    }
+    // בחירת שורות: הממצא החזק ביותר בוחר ראשון, וכל שורה משמשת פעם אחת כשיש חלופה
+    shared.sort((x,y)=>y.weight-x.weight);
+    const usedA=new Set(), usedB=new Set();
+    for (const sh of shared){
+      sh.a=bestEvidence(A,sh.id,usedA); sh.b=bestEvidence(B,sh.id,usedB);
+      usedA.add(sh.a.line.idx); usedB.add(sh.b.line.idx);
+    }
+    // קרבה במשפחת משמעות (למשל געגוע ↔ ציפייה) – קרדיט חלקי
+    const famA={}, famB={}, famExactA={};
+    for (const id in A.dist) famA[CONCEPTS[id].fam]=(famA[CONCEPTS[id].fam]||0)+A.dist[id];
+    for (const id in B.dist) famB[CONCEPTS[id].fam]=(famB[CONCEPTS[id].fam]||0)+B.dist[id];
+    for (const s of shared) famExactA[CONCEPTS[s.id].fam]=(famExactA[CONCEPTS[s.id].fam]||0)+s.weight;
+    let famBonus=0; const related=[];
+    for (const f in famA){
+      if (!famB[f]) continue;
+      const extra = Math.max(0, Math.min(famA[f],famB[f]) - (famExactA[f]||0));
+      famBonus += extra*0.4;
+      if (extra>0.02){
+        const onlyA = Object.keys(A.dist).filter(id=>CONCEPTS[id].fam===f && !B.dist[id]).sort((x,y)=>A.dist[y]-A.dist[x])[0];
+        const onlyB = Object.keys(B.dist).filter(id=>CONCEPTS[id].fam===f && !A.dist[id]).sort((x,y)=>B.dist[y]-B.dist[x])[0];
+        if (onlyA && onlyB) related.push({fam:f, idA:onlyA, idB:onlyB, weight:extra, a:bestEvidence(A,onlyA,usedA), b:bestEvidence(B,onlyB,usedB),
+          interp: A.details[onlyA].interp || B.details[onlyB].interp});
+      }
+    }
+    shared.sort((x,y)=>y.weight-x.weight);
+    related.sort((x,y)=>y.weight-x.weight);
+    const score = Math.round(Math.min(1, exact+famBonus)*100);
+    const marks = crossMarks(A,B);
+
+    const uniqA = Object.keys(A.dist).filter(id=>!B.dist[id]).sort((x,y)=>A.dist[y]-A.dist[x]);
+    const uniqB = Object.keys(B.dist).filter(id=>!A.dist[id]).sort((x,y)=>B.dist[y]-B.dist[x]);
+
+    return {A,B,sufficient,score, exact, famBonus, shared, related, uniqA, uniqB, marks,
+      explanation: explain(A,B,shared,related,uniqA,uniqB,sufficient,score),
+      suggestions: suggest(A,B,shared,uniqA,uniqB)};
+  }
+
+  function lbl(id){ return CONCEPTS[id].label; }
+  function listHe(arr){ if (arr.length<=1) return arr.join(""); return arr.slice(0,-1).join(", ")+" ו"+arr[arr.length-1]; }
+  function explain(A,B,shared,related,uniqA,uniqB,sufficient,score){
+    if (!sufficient){
+      const weak=[]; if (A.evidenceLines<2||A.lines.length<3||Object.keys(A.dist).length<2) weak.push("שיר א׳");
+      if (B.evidenceLines<2||B.lines.length<3||Object.keys(B.dist).length<2) weak.push("שיר ב׳");
+      return `לא נמצאו מספיק שורות מבוססות ב${listHe(weak)} כדי לחשב אחוז אמין. זה לא אומר שהשירים שונים – רק שאין די ראיות. נסו להדביק את השיר המלא.`;
+    }
+    const parts=[];
+    if (shared.length) parts.push(`הדמיון נשען בעיקר על ${listHe(shared.slice(0,3).map(s=>"„"+lbl(s.id)+"”"))}, שמופיעים בשני השירים`);
+    if (related.length) parts.push(`${shared.length?"ובנוסף ":"הקרבה נובעת בעיקר מ"}קרבת משמעות בין „${lbl(related[0].idA)}” בשיר א׳ ל„${lbl(related[0].idB)}” בשיר ב׳`);
+    if (!shared.length && !related.length) parts.push("לא נמצא נושא או דימוי משותף מבוסס");
+    const diff=[];
+    if (uniqA[0]) diff.push(`„${lbl(uniqA[0])}” בולט רק בשיר א׳`);
+    if (uniqB[0]) diff.push(`„${lbl(uniqB[0])}” רק בשיר ב׳`);
+    return parts.join(" ")+(diff.length? `, בעוד ש${diff.join(" ו")}.` : ".");
+  }
+
+  // ---------- הצעות לשיפור (עד 3) ----------
+  const CLICHES = ["לב שבור","שבר לי את הלב","דמעות כמו גשם","לנצח נצחים","אש בלב","broken heart","tears like rain","fire in my heart","forever and ever","you complete me","heart of gold","end of the road"];
+  function suggest(A,B,shared,uniqA,uniqB){
+    const out=[]; const used=new Set();
+    const songOf={A,B};
+    const push=(s)=>{ const key=s.song+":"+s.line.idx; if (used.has(key)||out.length>=3) return; used.add(key); out.push(s); };
+
+    // 1. הדימוי המשותף החזק ביותר – לחדד אותו בשיר שבו הוא פחות מרכזי
+    const sm = shared.find(s=>CONCEPTS[s.id].type==="motif" && !s.interp) || shared.find(s=>!s.interp);
+    if (sm){
+      const side = (A.dist[sm.id] <= B.dist[sm.id]) ? "A" : "B";
+      const e = side==="A"? sm.a : sm.b;
+      push({song:side, line:e.line, title:`לייחד את „${lbl(sm.id)}”`,
+        change:`„${lbl(sm.id)}” מופיע גם בשיר השני. אפשר להחליף את התיאור הכללי בפרט שרק הדובר בשיר הזה מכיר: חפץ, צבע, שם של מקום או הרגל קטן.`,
+        effect:`הדימוי יפסיק להדהד את השיר השני ויהפוך לחתימה של השיר הזה.`});
+    }
+    // 2. קלישאה
+    for (const side of ["A","B"]){
+      for (const l of songOf[side].lines){
+        const c = CLICHES.find(x=>l.norm.includes(normLine(x)));
+        if (c){ push({song:side,line:l,title:"להחליף צירוף שחוק",
+          change:`הצירוף „${c}” מוכר מאוד. אפשר להחליף אותו בתמונה שנלקחת מהעולם של השיר עצמו, למשל מהחפצים או מהמקום שכבר מופיעים בו.`,
+          effect:"השורה תישמע אישית ומפתיעה, ולא כמו שורה שהמאזין כבר שמע."}); break; }
+      }
+    }
+    // 3. שורה שמצהירה על רגש בלי תמונה ("תגיד, אל תראה")
+    for (const side of ["A","B"]){
+      const s=songOf[side];
+      const topTheme = Object.keys(s.dist).filter(id=>CONCEPTS[id].type==="theme").sort((x,y)=>s.dist[y]-s.dist[x])[0];
+      if (!topTheme) continue;
+      const tell = (s.ev[topTheme]||[]).find(e=>!e.interp && e.line.motifs.length===0 && !e.line.repeated);
+      if (tell){ push({song:side,line:tell.line,title:`להמחיש את „${lbl(topTheme)}”`,
+        change:`השורה אומרת את הרגש במפורש. אפשר להראות אותו דרך פעולה או חפץ, כמו שהשיר עושה במקומות אחרים, במקום לקרוא לו בשמו.`,
+        effect:`המאזין ירגיש את „${lbl(topTheme)}” בעצמו, והשורה תתחבר לשפת הדימויים של שאר השיר.`}); }
+    }
+    // 4. מוטיב ייחודי שמופיע פעם אחת – לחזק בפזמון או בבית האחרון
+    for (const [side,uniq] of [["A",uniqA],["B",uniqB]]){
+      const s=songOf[side];
+      const id = uniq.find(id=>CONCEPTS[id].type==="motif" && s.details[id].uniqueLines===1 && !s.details[id].interp);
+      if (id){ const e=bestEvidence(s,id);
+        push({song:side,line:e.line,title:`לחזור על „${lbl(id)}”`,
+          change:`„${lbl(id)}” מופיע רק בשורה הזאת, והוא מה שמבדיל את השיר מהשיר השני. אפשר להחזיר אותו בבית האחרון או בפזמון, בשינוי קטן שמראה מה השתנה.`,
+          effect:"הדימוי הייחודי יהפוך לחוט שמחזיק את השיר, והסיום יקבל משקל."}); }
+    }
+    return out.slice(0,3);
+  }
+
+  // ---------- אימות ציטוט ----------
+  function quoteInSong(quote, text){
+    const q=normLine(quote); if (q.length<2) return null;
+    const {lines}=parseSong(text);
+    for (const l of lines){ if (normLine(l.text).includes(q)) return l; }
+    return null;
+  }
+
+  return {compare, counts, parseSong, analyzeSong, quoteInSong, normLine, CONCEPTS};
+})();
+window.SongEngine = SongEngine;
+
+/* ============================================================
+   ממשק
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const songName = s => s==="A" ? "שיר א׳" : "שיר ב׳";
+const refOf = l => `בית ${l.stanza+1}, שורה ${l.lineInStanza}`;
+
+function updateCount(side){
+  const t=$("song"+side).value, c=SongEngine.counts(t), el=$("count"+side);
+  el.textContent = `${c.words} מילים · ${c.lines} שורות` + (c.stanzas>1? ` · ${c.stanzas} בתים`:"");
+  el.classList.remove("err");
+}
+["A","B"].forEach(s=>{ $("song"+s).addEventListener("input",()=>updateCount(s)); updateCount(s); });
+
+let sample=null;
+(async()=>{
+  try{
+    if (window.claude && typeof window.claude.use==="function"){
+      sample = await window.claude.use("sample");
+      if (sample) $("deepWrap").classList.remove("hidden");
+    }
+  }catch(e){ sample=null; }
+})();
+
+function quoteHtml(side,line,extra=""){
+  return `<span class="q" dir="auto" data-song="${side}" data-quote="${esc(line.text)}">${esc(line.text)}</span><span class="ref">${refOf(line)}${extra}</span>`;
+}
+function pills(interp,ctx){
+  return (interp?`<span class="pill interp" title="קריאה אפשרית של השורה, לא אמירה מפורשת">פרשנות אפשרית</span>`:"")+
+         (ctx?`<span class="pill ctx" title="זוהה בקריאה לפי הקשר">קריאת הקשר</span>`:"");
+}
+
+function render(res, deepNote){
+  const C=SongEngine.CONCEPTS;
+  let h="";
+  // --- ציון ---
+  h+=`<div class="card score" id="scoreCard">`;
+  if (res.sufficient){
+    h+=`<div><div class="pct" id="pct">${res.finalScore}%</div><div class="bar"><span style="width:${res.finalScore}%"></span></div></div>`;
+  } else {
+    h+=`<div><div class="pct na" id="pct">אין מספיק ראיות</div></div>`;
+  }
+  h+=`<div class="explain"><h3>דמיון תמטי</h3><p id="explanation" style="margin:0">${esc(res.explanationFinal)}</p></div></div>`;
+  if (deepNote) h+=`<div class="notice" id="deepNote">${deepNote}</div>`;
+
+  // --- טבלת מוטיבים משותפים ---
+  const rows=[];
+  for (const s of res.shared) rows.push({label:C[s.id].label, kind:C[s.id].type==="motif"?"דימוי":"נושא", a:s.a.line, b:s.b.line,
+    why:`בשני השירים מופיע ${C[s.id].label}: ${C[s.id].desc}.`, interp:s.interp});
+  for (const r of res.related) rows.push({label:`${C[r.idA].label} ↔ ${C[r.idB].label}`, kind:"קרבת משמעות", a:r.a.line, b:r.b.line,
+    why:`ניסוח שונה לאותו עולם רגשי: ${C[r.idA].desc} לעומת ${C[r.idB].desc}.`, interp:r.interp});
+  for (const r of (res.ctxShared||[])) rows.push({label:r.label, kind:"קריאת הקשר", a:r.a, b:r.b, why:r.why, interp:r.interp, ctx:true});
+
+  if (rows.length){
+    h+=`<h2>מה משותף לשני השירים</h2><table id="sharedTable"><thead><tr><th>מוטיב משותף</th><th>שורה משיר א׳</th><th>שורה משיר ב׳</th><th>הקשר ביניהן</th></tr></thead><tbody>`;
+    for (const r of rows){
+      h+=`<tr><td><strong>${esc(r.label)}</strong><div class="kind">${esc(r.kind)}</div>${pills(r.interp,r.ctx)}</td>
+        <td>${quoteHtml("A",r.a)}</td><td>${quoteHtml("B",r.b)}</td><td>${esc(r.why)}</td></tr>`;
+    }
+    h+=`</tbody></table>`;
+  } else {
+    h+=`<h2>מה משותף לשני השירים</h2><div class="notice" id="noShared">לא נמצא מוטיב משותף שיש לו ראיה בשני השירים. כך נראים הנושאים של כל שיר והפער ביניהם:</div>`;
+    h+=`<div class="two">`;
+    for (const side of ["A","B"]){
+      const an=res[side];
+      const top=Object.keys(an.dist).sort((x,y)=>an.dist[y]-an.dist[x]).slice(0,5);
+      h+=`<div class="card"><h3>${songName(side)}</h3>${top.length? `<ul class="find">${top.map(id=>`<li><strong>${esc(C[id].label)}</strong> <span class="kind">${C[id].type==="motif"?"דימוי":"נושא"}</span>${quoteHtml(side,(an.ev[id].find(e=>!e.interp)||an.ev[id][0]).line)}</li>`).join("")}</ul>` : `<p>לא זוהו נושאים מוכרים בשורות השיר.</p>`}</div>`;
+    }
+    h+=`</div>`;
+    const ta=Object.keys(res.A.dist).sort((x,y)=>res.A.dist[y]-res.A.dist[x])[0], tb=Object.keys(res.B.dist).sort((x,y)=>res.B.dist[y]-res.B.dist[x])[0];
+    if (ta && tb) h+=`<p id="diffLine">ההבדל המרכזי: שיר א׳ סובב סביב „${esc(C[ta].label)}”, ושיר ב׳ סביב „${esc(C[tb].label)}”.</p>`;
+  }
+
+  h+=`<div id="songsHost">${songsView(res)}</div>`;
+
+  // --- ייחודי לכל שיר ---
+  h+=`<h2>מה ייחודי לכל שיר</h2><div class="two">`;
+  for (const [side,uniq] of [["A",res.uniqA],["B",res.uniqB]]){
+    const an=res[side];
+    const items=uniq.slice(0,4);
+    h+=`<div class="card"><h3><span class="tag tag${side}">${side==="A"?"א":"ב"}</span>${songName(side)}</h3>`;
+    if (!items.length) h+=`<p class="kind">כל הנושאים שזוהו בשיר הזה מופיעים גם בשיר השני.</p>`;
+    else h+=`<ul class="find">${items.map(id=>{ const e=(an.ev[id].find(x=>!x.interp)||an.ev[id][0]); const d=an.details[id];
+      return `<li><strong>${esc(C[id].label)}</strong> <span class="kind">${C[id].type==="motif"?"דימוי":"נושא"} · ${d.stanzasWith} מתוך ${an.stanzaCount} בתים${d.chorus?" · חוזר בפזמון":""}</span>${pills(d.interp)}${quoteHtml(side,e.line)}</li>`; }).join("")}</ul>`;
+    h+=`</div>`;
+  }
+  h+=`</div>`;
+
+  // --- הצעות ---
+  const sugg = res.suggestionsFinal;
+  h+=`<h2>הצעות לחידוד</h2>`;
+  if (sugg.length){
+    h+=`<ol class="sugg" id="suggestions">${sugg.map(s=>`<li><strong>${esc(songName(s.song))} · ${esc(s.title)}</strong>${s.ctx?pills(false,true):""}
+      <div style="margin:4px 0">${quoteHtml(s.song,s.line)}</div>
+      <div><b>מה לשנות:</b> ${esc(s.change)}</div><div><b>מה זה ישיג:</b> ${esc(s.effect)}</div></li>`).join("")}</ol>`;
+  } else h+=`<p class="kind">לא נמצאה נקודה ספציפית לשיפור.</p>`;
+
+  $("results").innerHTML=h;
+  lastRes=res; wireSongsView();
+}
+
+const HUES=[28,205,140,330,265,50,175,0,95,235,300,15,160,250];
+const RHUE=[210,20,130,280,45,175,330,95];
+function songsView(res){
+  const C=SongEngine.CONCEPTS;
+  // צבע לכל מושג: קודם המשותפים, אחר כך לפי משקל
+  const ids=[...new Set([...Object.keys(res.A.dist),...Object.keys(res.B.dist)])];
+  const both=id=>!!(res.A.dist[id]&&res.B.dist[id]);
+  ids.sort((x,y)=>(both(y)-both(x)) || ((res.A.dist[y]||0)+(res.B.dist[y]||0))-((res.A.dist[x]||0)+(res.B.dist[x]||0)));
+  const color={}; ids.forEach((id,i)=>color[id]=`hsl(${HUES[i%HUES.length]} 85% 60% / .32)`);
+  const rcol=i=>`hsl(${RHUE[i%RHUE.length]} 65% 45%)`;
+  const letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const legend=ids.filter(id=>[...res.A.lines,...res.B.lines].some(l=>l.segs.some(sg=>sg.w && sg.c.includes(id))))
+    .map(id=>`<button type="button" class="lg${both(id)?" both":""}" data-cid="${id}" style="--c:${color[id]}" title="${both(id)?"מופיע בשני השירים":"מופיע בשיר אחד"}"><i></i>${esc(C[id].label)}${both(id)?" ·  בשניהם":""}</button>`).join("");
+  const col=(side)=>{
+    const an=res[side]; let h=""; let cur=-1;
+    for (const l of an.lines){
+      if (l.stanza!==cur){ if (cur>=0) h+=`</div>`; h+=`<div class="stz">`; cur=l.stanza; }
+      h+=`<span class="ln" dir="auto">`;
+      for (const sg of l.segs){
+        if (!sg.w){ h+=esc(sg.t); continue; }
+        const cls=["w"]; let st=""; const tips=[];
+        const cid=sg.c.find(id=>color[id]);
+        if (cid){ cls.push("c"); st+=`--c:${color[cid]};`; tips.push(sg.c.map(id=>C[id].label).join(", ")); }
+        if (sg.shared){ cls.push("sh"); tips.push("מילה שמופיעה בשני השירים"); }
+        else if (sg.rep){ cls.push("rp"); tips.push("מילה שחוזרת בשיר"); }
+        if (sg.rhyme!==undefined){ cls.push("rh"); st+=`--r:${rcol(sg.rhyme)};`; tips.push("חרוז "+letters[sg.rhyme%26]); }
+        h+=`<span class="${cls.join(" ")}"${st?` style="${st}"`:""}${sg.c.length?` data-c="${sg.c.join(" ")}"`:""}${tips.length?` title="${esc(tips.join(" · "))}"`:""}>${esc(sg.t)}</span>`;
+      }
+      if (l.rhyme!==undefined) h+=`<span class="rb" style="--r:${rcol(l.rhyme)}">${letters[l.rhyme%26]}</span>`;
+      h+=`</span>`;
+    }
+    if (cur>=0) h+=`</div>`;
+    return h;
+  };
+  const g=res.marks.rhymeGroups, cross=g.filter(x=>x.sides.size===2).length;
+  return `<h2>השירים עם סימונים</h2>
+  <div class="chips" id="layers">
+    <label class="chip"><input type="checkbox" data-layer="themes" checked> נושאים ומוטיבים</label>
+    <label class="chip"><input type="checkbox" data-layer="rhyme" checked> חרוזים</label>
+    <label class="chip"><input type="checkbox" data-layer="words" checked> מילים זהות</label>
+  </div>
+  <p class="key">צבע רקע = נושא או מוטיב (לחיצה על מקרא מבודדת אותו) · מסגרת ואות = קבוצת חרוז (${g.length} קבוצות${cross?`, ${cross} חוצות בין השירים`:""}) · <span class="ul-solid">קו מלא</span> = מילה שמופיעה בשני השירים (${res.marks.sharedWordCount}) · <span class="ul-dot">קו מנוקד</span> = מילה שחוזרת באותו שיר</p>
+  ${legend?`<div class="legend" id="legend">${legend}</div>`:""}
+  <div class="two" id="songsView">
+    <div class="card"><h3><span class="tag tagA">א</span>שיר א׳</h3><div class="sv on-themes on-rhyme on-words" id="svA">${col("A")}</div></div>
+    <div class="card"><h3><span class="tag tagB">ב</span>שיר ב׳</h3><div class="sv on-themes on-rhyme on-words" id="svB">${col("B")}</div></div>
+  </div>`;
+}
+function wireSongsView(){
+  const views=[$("svA"),$("svB")].filter(Boolean);
+  document.querySelectorAll("#layers input").forEach(cb=>cb.addEventListener("change",()=>{
+    views.forEach(v=>v.classList.toggle("on-"+cb.dataset.layer, cb.checked));
+  }));
+  let focus=null;
+  document.querySelectorAll("#legend .lg").forEach(b=>b.addEventListener("click",()=>{
+    focus = focus===b.dataset.cid ? null : b.dataset.cid;
+    document.querySelectorAll("#legend .lg").forEach(x=>x.classList.toggle("active", x.dataset.cid===focus));
+    views.forEach(v=>v.querySelectorAll(".w.c").forEach(w=>{
+      w.classList.toggle("dim", !!focus && !(w.dataset.c||"").split(" ").includes(focus));
+    }));
+  }));
+}
+let lastRes=null;
+
+function renderError(err){
+  $("results").innerHTML = `<div class="error" id="errorBox" role="alert"><h3>הניתוח לא הושלם</h3>
+    <p>אירעה תקלה טכנית בזמן הניתוח, ולכן לא חושב ציון. זו לא תוצאה של 0% דמיון.</p>
+    <p class="kind">פרטי התקלה: ${esc(err && err.message || err)}</p>
+    <button type="button" id="retryBtn" class="primary">נסה שוב</button></div>`;
+  $("retryBtn").addEventListener("click", run);
+}
+
+/* ---------- העמקה בעזרת Claude ---------- */
+function numbered(text, tag){
+  const {lines}=SongEngine.parseSong(text);
+  return lines.map(l=>`${tag}${l.stanza+1}.${l.lineInStanza}: ${l.text}`).join("\n");
+}
+async function deepRead(textA,textB,local){
+  const prompt = `You are a careful lyric analyst. Compare two song lyrics by THEMES (broad: longing, parting, hope...) and concrete MOTIFS (an open door, an empty chair, the road home...). Read by context: different wording in different languages may express the same idea (e.g. "השארתי לך אור במסדרון" and "I still set the table for two" can both express waiting for someone's return, if other lines support it).
+Rules:
+- Every quote must be copied EXACTLY, character for character, from ONE line of the given song, in its original language. Do not translate quotes. Do not merge lines.
+- A shared item needs a quote from EACH song.
+- Mark "interpretation": true when the link is a possible reading rather than explicit.
+- Write all explanations in Hebrew, short.
+- "percent": thematic similarity 0-100 based on overlap of themes/motifs and their weight in each song; null if there is not enough evidence.
+- Up to 3 suggestions to sharpen what makes each song distinct, each tied to a quoted line.
+Return ONLY JSON:
+{"percent":number|null,"explanation":"...","shared":[{"label":"...","quoteA":"...","quoteB":"...","why":"...","interpretation":bool}],"suggestions":[{"song":"A"|"B","quote":"...","title":"...","change":"...","effect":"..."}]}
+
+Song A:
+${numbered(textA,"A")}
+
+Song B:
+${numbered(textB,"B")}
+
+A local keyword engine already found these shared concepts: ${local.shared.map(s=>SongEngine.CONCEPTS[s.id].en).join(", ")||"none"}.`;
+  const v = await sample.json(prompt, {modelTier:"default"});
+  return v;
+}
+
+function mergeDeep(res, d, textA, textB){
+  const strip = q => String(q||"").replace(/^[A-B]\d+\.\d+:\s*/,"");
+  let dropped=0;
+  const ctxShared=[];
+  const existing = new Set(res.shared.map(s=>s.a.line.idx+"|"+s.b.line.idx));
+  for (const s of (Array.isArray(d.shared)?d.shared:[]).slice(0,6)){
+    const la=SongEngine.quoteInSong(strip(s.quoteA),textA), lb=SongEngine.quoteInSong(strip(s.quoteB),textB);
+    if (!la||!lb){ dropped++; continue; }
+    if (existing.has(la.idx+"|"+lb.idx)) continue;
+    ctxShared.push({label:String(s.label||"מוטיב"), a:la, b:lb, why:String(s.why||""), interp:!!s.interpretation});
+  }
+  const ctxSugg=[];
+  for (const s of (Array.isArray(d.suggestions)?d.suggestions:[])){
+    const side = s.song==="B"?"B":"A";
+    const l=SongEngine.quoteInSong(strip(s.quote), side==="A"?textA:textB);
+    if (!l){ dropped++; continue; }
+    ctxSugg.push({song:side,line:l,title:String(s.title||"הצעה"),change:String(s.change||""),effect:String(s.effect||""),ctx:true});
+  }
+  res.ctxShared=ctxShared;
+  if (ctxSugg.length) res.suggestionsFinal = ctxSugg.slice(0,3);
+  const p = (typeof d.percent==="number" && isFinite(d.percent)) ? Math.max(0,Math.min(100,Math.round(d.percent))) : null;
+  if (res.sufficient && p!==null){
+    res.finalScore = Math.round((res.score + p)/2);
+    res.explanationFinal = res.explanation + ` קריאה לפי הקשר העריכה ${p}%, והציון משלב בין שתי הקריאות.` + (d.explanation? " "+String(d.explanation):"");
+  } else if (d.explanation && res.sufficient) res.explanationFinal = res.explanation+" "+String(d.explanation);
+  return dropped;
+}
+
+/* ---------- ארכיון ---------- */
+const LS_KEY="song-compare-archive-v1";
+let archive={mode:"none", db:null, coll:null, items:[]};
+const firstLine=t=>{ const l=SongEngine.parseSong(t).lines[0]; const x=l? l.text : ""; return x.length>42? x.slice(0,40)+"…" : x; };
+function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||"[]"); }catch(e){ return []; } }
+function lsSave(items){ try{ localStorage.setItem(LS_KEY, JSON.stringify(items.slice(0,100))); return true; }catch(e){ return false; } }
+
+async function initArchive(){
+  try{
+    if (window.claude && typeof window.claude.use==="function"){
+      const [db,user]=await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+      const uid = user ? await user.id() : null;
+      if (db && uid){
+        archive.mode="db"; archive.db=db; archive.coll=db.collection("data/users/"+uid);
+        const t=setTimeout(()=>{ $("archNote").textContent="הארכיון עדיין לא נטען. ההשוואות החדשות יישמרו כשהחיבור יחזור."; },10000);
+        archive.coll.orderBy("createdAt","desc").limit(200).onSnapshot(snap=>{
+          if (!snap.metadata.fromCache) clearTimeout(t);
+          archive.items=snap.docs.map(d=>Object.assign({id:d.id}, d.data())).filter(x=>x && x.kind==="comparison");
+          $("archNote").textContent="כל השוואה שמסתיימת נשמרת כאן אוטומטית, באופן פרטי לחשבון שלך.";
+          renderArchive();
+        }, err=>{ clearTimeout(t); fallbackLocal("לא ניתן לגשת לארכיון המקוון ("+(err&&err.code||"שגיאה")+"). ההשוואות נשמרות בדפדפן הזה בלבד."); });
+        return;
+      }
+    }
+  }catch(e){ console.warn(e); }
+  fallbackLocal("ההשוואות נשמרות בדפדפן הזה בלבד.");
+}
+function fallbackLocal(note){
+  archive.mode="local"; archive.items=lsLoad(); $("archNote").textContent=note; renderArchive();
+}
+async function saveToArchive(entry){
+  const same=archive.items.find(x=>x.songA===entry.songA && x.songB===entry.songB);
+  const id = same ? same.id : ("cmp_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7));
+  const doc=Object.assign({kind:"comparison", createdAt:Date.now()}, entry);
+  try{
+    if (archive.mode==="db"){
+      await archive.coll.doc(id).set(doc);
+    } else {
+      archive.items=[Object.assign({id},doc), ...archive.items.filter(x=>x.id!==id)];
+      if (!lsSave(archive.items)) throw new Error("האחסון בדפדפן אינו זמין");
+      renderArchive();
+    }
+    setSaved(same? "ההשוואה עודכנה בארכיון." : "ההשוואה נשמרה בארכיון.");
+  }catch(e){
+    console.warn(e);
+    setSaved(e && e.code==="quota_exceeded" ? "הארכיון מלא. מחקו השוואות ישנות כדי לשמור חדשות." : "לא הצלחתי לשמור את ההשוואה בארכיון. התוצאה עצמה תקינה.");
+  }
+}
+function setSaved(msg){ const el=$("savedNote"); if (el) el.textContent=msg; }
+async function deleteArchive(id){
+  try{
+    if (archive.mode==="db") await archive.coll.doc(id).delete();
+    else { archive.items=archive.items.filter(x=>x.id!==id); lsSave(archive.items); renderArchive(); }
+  }catch(e){ $("archNote").textContent="המחיקה לא הצליחה. נסו שוב."; }
+}
+function renderArchive(){
+  const q=SongEngine.normLine($("archSearch").value||"");
+  const items=archive.items.filter(x=>!q || SongEngine.normLine((x.songA||"")+" "+(x.songB||"")).includes(q));
+  if (!archive.items.length){ $("archList").innerHTML=`<p class="kind">עוד אין השוואות שמורות.</p>`; return; }
+  if (!items.length){ $("archList").innerHTML=`<p class="kind">אין השוואות שתואמות לחיפוש.</p>`; return; }
+  $("archList").innerHTML=items.map(x=>{
+    const d=new Date(Number(x.createdAt)||0);
+    const when=isNaN(d)? "" : d.toLocaleString("he-IL",{dateStyle:"short",timeStyle:"short"});
+    const sc = x.sufficient && typeof x.score==="number" ? `<span class="ascore">${Math.round(x.score)}%</span>` : `<span class="kind">אין מספיק ראיות</span>`;
+    return `<div class="arow" data-id="${esc(x.id)}"><div><div class="atitle" dir="auto">${esc(firstLine(x.songA||""))}</div>
+      <div class="atitle" dir="auto" style="font-weight:400">מול: ${esc(firstLine(x.songB||""))}</div>
+      <div class="ameta">${sc} · ${esc(when)}${x.deep?" · כולל קריאת הקשר":""}</div></div>
+      <div class="abtns"><button type="button" data-act="open">פתח</button><button type="button" data-act="del">מחק</button></div></div>`;
+  }).join("");
+}
+$("archSearch").addEventListener("input", renderArchive);
+$("archList").addEventListener("click", e=>{
+  const b=e.target.closest("button"); if (!b) return;
+  const row=b.closest(".arow"); const id=row.dataset.id; const item=archive.items.find(x=>x.id===id); if (!item) return;
+  if (b.dataset.act==="open") openFromArchive(item);
+  if (b.dataset.act==="del"){
+    if (b.dataset.confirm){ deleteArchive(id); }
+    else { b.dataset.confirm="1"; b.textContent="למחוק לצמיתות?"; setTimeout(()=>{ if (b.isConnected){ delete b.dataset.confirm; b.textContent="מחק"; } },4000); }
+  }
+});
+function openFromArchive(item){
+  $("songA").value=String(item.songA||""); $("songB").value=String(item.songB||""); updateCount("A"); updateCount("B");
+  try{
+    const res=SongEngine.compare(item.songA||"", item.songB||"");
+    res.finalScore=res.score; res.explanationFinal=res.explanation; res.suggestionsFinal=res.suggestions;
+    let note=`נפתח מהארכיון.`;
+    if (item.deep && typeof item.deep==="object"){ const dropped=mergeDeep(res,item.deep,item.songA,item.songB); if (dropped) note+=` ${dropped} ממצאים הושמטו כי הציטוט לא נמצא בשיר.`; }
+    render(res, esc(note));
+  }catch(err){ renderError(err); }
+  $("results").scrollIntoView({behavior:"smooth"});
+}
+
+/* ---------- זרימה ראשית ---------- */
+let running=false;
+async function run(){
+  if (running) return;
+  const textA=$("songA").value, textB=$("songB").value;
+  const ca=SongEngine.counts(textA), cb=SongEngine.counts(textB);
+  let bad=false;
+  for (const [side,c] of [["A",ca],["B",cb]]){
+    if (!c.words){ const el=$("count"+side); el.textContent=`השדה ריק – הדביקו כאן את מילות ${songName(side)}.`; el.classList.add("err"); bad=true; }
+  }
+  if (bad){ $("results").innerHTML=`<div class="notice" id="inputNotice">כדי להשוות צריך שני שירים. מלאו את השדה הריק ונסו שוב.</div>`; return; }
+
+  running=true; $("compareBtn").disabled=true; $("status").innerHTML=`<span class="spin"></span> מנתח…`;
+  let res, deepData=null;
+  try{
+    res = SongEngine.compare(textA,textB);
+    res.finalScore=res.score; res.explanationFinal=res.explanation; res.suggestionsFinal=res.suggestions;
+    render(res);
+  }catch(err){
+    console.error(err); renderError(err);
+    running=false; $("compareBtn").disabled=false; $("status").textContent=""; return;
+  }
+
+  if (sample && $("deep").checked){
+    $("status").innerHTML=`<span class="spin"></span> מעמיק בקריאה לפי הקשר…`;
+    try{
+      const d = await deepRead(textA,textB,res);
+      if (!d || typeof d!=="object") throw new Error("תשובה לא תקינה");
+      const dropped = mergeDeep(res,d,textA,textB); deepData=d;
+      render(res, dropped? `${dropped} ממצאים מהקריאה לפי הקשר הושמטו כי הציטוט שלהם לא נמצא בשיר.` : "");
+    }catch(err){
+      console.warn(err);
+      const msg = err && err.code==="not_granted" ? "ההעמקה לא אושרה, ולכן מוצג הניתוח המקומי בלבד." :
+                  err && err.code==="rate_limited" ? "ההעמקה עמוסה כרגע. הניתוח המקומי מוצג; אפשר לנסות שוב בעוד רגע." :
+                  "ההעמקה בעזרת Claude לא הושלמה בגלל תקלה טכנית. הניתוח המקומי מוצג במלואו.";
+      render(res, esc(msg)+` <button type="button" id="retryDeep">נסה שוב</button>`);
+      const b=$("retryDeep"); if (b) b.addEventListener("click", run);
+    }
+  }
+  running=false; $("compareBtn").disabled=false; $("status").textContent="";
+  const sv=document.createElement("p"); sv.id="savedNote"; sv.className="kind"; $("scoreCard").after(sv);
+  await saveToArchive({songA:textA, songB:textB, titleA:firstLine(textA), titleB:firstLine(textB),
+    score: res.sufficient ? res.finalScore : null, sufficient: !!res.sufficient,
+    explanation: res.explanationFinal, deep: deepData});
+}
+$("compareBtn").addEventListener("click", run);
+initArchive();
+
+// רשת ביטחון: כל שגיאה לא צפויה מוצגת, לעולם לא מסך ריק
+window.addEventListener("error", e=>{ if (running){ running=false; $("compareBtn").disabled=false; $("status").textContent=""; } renderError(e.error||e.message); });
+window.addEventListener("unhandledrejection", e=>{ running=false; $("compareBtn").disabled=false; $("status").textContent=""; renderError(e.reason); });
+
+/* ---------- דוגמה ---------- */
+$("sampleBtn").addEventListener("click",()=>{
+  $("songA").value=`השארתי לך אור במסדרון
+והדלת לא נעולה
+אם תחזור באמצע הלילה
+לא תצטרך לדפוק בכלל
+
+מאז שהלכת הבית שקט מדי
+הכיסא שלך עוד ליד החלון
+אני מתגעגע ולא אומר
+רק מחכה שתחזור
+
+השארתי לך אור במסדרון
+והדלת לא נעולה`;
+  $("songB").value=`I still set the table for two
+your cup beside the bread
+the radio plays the songs you liked
+and every word you said
+
+Since you walked out that winter
+the house is far too still
+I keep your coat behind the door
+I guess I always will
+
+I still set the table for two
+just in case you come home`;
+  updateCount("A"); updateCount("B");
+});
+</script>
+</body>
+</html>

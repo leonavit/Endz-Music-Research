@@ -1,0 +1,218 @@
+import sys, json, re, unicodedata
+from playwright.sync_api import sync_playwright
+
+import pathlib
+PAGE = (pathlib.Path(__file__).resolve().parent.parent / "index.html").as_uri()
+
+HE_WAIT = """השארתי לך אור במסדרון
+ואת המפתח מתחת לעציץ
+אם תבואי מאוחר בלילה
+אל תדאגי, הכול עוד פתוח
+
+מאז שעזבת הבית שקט מדי
+הכיסא שלך עדיין ליד החלון
+אני לא מכבה את המנורה
+כי אולי מחר תחזרי
+
+השארתי לך אור במסדרון
+ואת המפתח מתחת לעציץ"""
+
+HE_WAIT2 = """כל ערב אני עומדת בחלון
+וסופרת את המכוניות בכביש
+אמרת שתחזור לפני החורף
+והחורף כבר כאן, ואין אותך
+
+הצלחת שלך עוד על השולחן
+אני מתגעגעת ולא מספרת לאף אחד
+הדלת פתוחה כמו שהשארת
+מחכה שתחזור הביתה
+
+כל ערב אני עומדת בחלון
+מחכה שתחזור הביתה"""
+
+EN_A = """The train pulled out at seven
+your suitcase in the rain
+I stood there on the platform
+and never felt the same
+
+Now every station whistle
+reminds me of that day
+I'm sorry for the things I said
+I'm sorry that you went away
+
+Goodbye was just a word then
+now it's the only one I know
+the train pulled out at seven
+and I just let you go"""
+
+EN_B = """Highway lights and empty miles
+I drove until the dawn
+the radio was playing low
+the song we danced upon
+
+I keep a picture on the dash
+of you in summer sun
+I remember how you laughed
+before the leaving had begun
+
+Highway lights and empty miles
+the road that took you home
+I miss you more at every mile
+I'm driving on alone"""
+
+EN_TABLE = """I still set the table for two
+your plate beside my own
+the kettle sings at half past six
+like you were never gone
+
+Your coat still hangs behind the door
+your keys are in the bowl
+I leave the porch light on at night
+in case you're coming home
+
+I still set the table for two
+I still set the table for two"""
+
+MIXED = """Summer נגמר אבל אנחנו עוד כאן
+turn it up, the DJ plays our song
+על החוף עד הבוקר, sand between our toes
+dance with me, we're never going home
+
+כולם קופצים, hands up in the air
+הים שר איתנו, the waves don't care
+Turn it up, turn it up
+אנחנו רוקדים עד שהשמש תעלה
+
+Summer נגמר אבל אנחנו עוד כאן
+dance with me, dance with me all night long"""
+
+HE_PARTY = """הבאס עולה והמועדון מתמלא
+כולם רוקדים, אף אחד לא עייף
+שמים את השיר הכי חזק שיש
+והלילה הזה רק מתחיל
+
+ידיים למעלה, צועקים את המילים
+מחר יש עבודה, אבל עכשיו מסיבה
+הדיג'יי מעלה את הווליום
+ואנחנו רוקדים עד הזריחה"""
+
+EN_WORK = """Clock in at six, the factory hums
+my hands are tired, the paycheck comes
+too small to cover rent this month
+I punch the time and swallow once
+
+The foreman yells across the floor
+I've heard it all a hundred times before
+but I'll be back tomorrow at the gate
+because the bills will never wait"""
+
+CASES = [
+    ("he_he",     HE_WAIT, HE_WAIT2),
+    ("en_en",     EN_A, EN_B),
+    ("he_en_same",HE_WAIT, EN_TABLE),
+    ("mixed",     MIXED, HE_PARTY),
+    ("different", HE_WAIT, EN_WORK),
+]
+
+def norm(s):
+    s = re.sub(r"[֑-ׇ]", "", s.lower())
+    s = re.sub(r"[’'`]", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+fails = []
+results = {}
+with sync_playwright() as p:
+    import os
+    b = p.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None, args=["--no-sandbox"])
+    pg = b.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.goto(PAGE)
+    for name, a, bb in CASES:
+        pg.fill("#songA", a); pg.fill("#songB", bb)
+        ca = pg.inner_text("#countA"); cb = pg.inner_text("#countB")
+        pg.click("#compareBtn")
+        pg.wait_for_selector("#scoreCard, #errorBox", timeout=5000)
+        if pg.query_selector("#errorBox"):
+            fails.append(f"{name}: error box shown"); continue
+        pct = pg.inner_text("#pct").strip()
+        expl = pg.inner_text("#explanation").strip()
+        quotes = pg.eval_on_selector_all("[data-song]", "els=>els.map(e=>[e.dataset.song,e.textContent])")
+        lines = {"A":[norm(l) for l in a.split("\n") if l.strip()], "B":[norm(l) for l in bb.split("\n") if l.strip()]}
+        bad = [q for s,q in quotes if norm(q) not in lines[s]]
+        if bad: fails.append(f"{name}: quotes not in song: {bad}")
+        if not expl: fails.append(f"{name}: empty explanation")
+        nsugg = len(pg.query_selector_all("#suggestions > li"))
+        rows = pg.eval_on_selector_all("#sharedTable tbody tr", "rs=>rs.map(r=>r.cells[0].innerText.split('\\n')[0])")
+        m = re.match(r"(\d+)%", pct)
+        results[name] = {"pct": pct, "score": int(m.group(1)) if m else None, "rows": rows, "sugg": nsugg,
+                         "quotes": len(quotes), "counts": [ca, cb], "expl": expl}
+        if nsugg > 3: fails.append(f"{name}: more than 3 suggestions")
+        if m is None: fails.append(f"{name}: no percent ({pct})")
+
+    # ordering: close pair (same meaning, different words/languages) > different topics
+    if results["he_en_same"]["score"] is not None and results["different"]["score"] is not None:
+        if not results["he_en_same"]["score"] > results["different"]["score"]:
+            fails.append("he_en_same not above different")
+        if not results["he_he"]["score"] > results["different"]["score"]:
+            fails.append("he_he not above different")
+
+    # empty field
+    pg.fill("#songA", ""); pg.fill("#songB", EN_A); pg.click("#compareBtn")
+    pg.wait_for_selector("#inputNotice"); results["empty"] = pg.inner_text("#countA")
+
+    # too short -> insufficient evidence, not 0%
+    pg.fill("#songA", "שלום"); pg.fill("#songB", "hello there"); pg.click("#compareBtn")
+    pg.wait_for_selector("#pct"); results["short"] = pg.inner_text("#pct")
+    if "%" in results["short"]: fails.append("short input produced a percent")
+
+    # technical failure -> error + retry, never 0%
+    pg.evaluate("window.__forceEngineError = true")
+    pg.fill("#songA", HE_WAIT); pg.fill("#songB", EN_TABLE); pg.click("#compareBtn")
+    pg.wait_for_selector("#errorBox"); txt = pg.inner_text("#errorBox")
+    if "0%" in txt.replace("זו לא תוצאה של 0% דמיון", ""): fails.append("error shows 0%")
+    pg.evaluate("window.__forceEngineError = false")
+    pg.click("#retryBtn"); pg.wait_for_selector("#scoreCard", timeout=5000)
+    results["retry"] = pg.inner_text("#pct")
+
+    # highlighting + archive
+    pg.evaluate("localStorage.clear()"); pg.reload()
+    pg.fill("#songA", HE_WAIT); pg.fill("#songB", HE_WAIT2); pg.click("#compareBtn")
+    pg.wait_for_selector("#savedNote:has-text('נשמרה')", timeout=5000)
+    hl = pg.evaluate("""()=>({c:document.querySelectorAll('#svA .w.c').length,
+      rh:document.querySelectorAll('.sv .w.rh').length, sh:document.querySelectorAll('.sv .w.sh').length,
+      rp:document.querySelectorAll('.sv .w.rp').length, lg:document.querySelectorAll('#legend .lg').length,
+      shWords:[...document.querySelectorAll('#svA .w.sh')].map(e=>e.textContent),
+      rhymes:[...document.querySelectorAll('#svA .ln')].filter(l=>l.querySelector('.rb')).map(l=>l.textContent)})""")
+    results["highlight"]=hl
+    if hl["c"]==0 or hl["sh"]==0 or hl["lg"]==0: fails.append("highlight layers missing")
+    pg.uncheck("#layers input[data-layer=themes]")
+    if pg.evaluate("document.getElementById('svA').classList.contains('on-themes')"): fails.append("toggle failed")
+    pg.fill("#songA", MIXED); pg.fill("#songB", HE_PARTY); pg.click("#compareBtn")
+    pg.wait_for_selector("#savedNote:has-text('נשמרה')", timeout=5000)
+    n = pg.eval_on_selector_all("#archList .arow", "r=>r.length")
+    results["archive_count"]=n
+    if n!=2: fails.append(f"archive count {n}")
+    pg.reload(); pg.wait_for_selector("#archList .arow")
+    if pg.eval_on_selector_all("#archList .arow", "r=>r.length")!=2: fails.append("archive not persisted")
+    pg.click("#archList .arow:nth-child(2) button[data-act=open]")
+    pg.wait_for_selector("#scoreCard")
+    if pg.input_value("#songA")!=HE_WAIT: fails.append("open from archive did not restore")
+    results["reopened"]=pg.inner_text("#pct")
+    pg.fill("#archSearch","DJ")
+    results["search"]=pg.eval_on_selector_all("#archList .arow", "r=>r.length")
+    pg.fill("#archSearch","")
+    pg.click("#archList .arow:nth-child(1) button[data-act=del]")
+    pg.click("#archList .arow:nth-child(1) button[data-act=del]")
+    results["after_delete"]=pg.eval_on_selector_all("#archList .arow", "r=>r.length")
+    if results["after_delete"]!=1: fails.append("delete failed")
+
+    pg.fill("#songA", HE_WAIT); pg.fill("#songB", EN_TABLE); pg.click("#compareBtn")
+    pg.wait_for_selector("#scoreCard")
+    pg.set_viewport_size({"width": 1200, "height": 1800})
+    pg.screenshot(path=str(pathlib.Path(__file__).resolve().parent / "he_en.png"), full_page=True)
+    if errors: fails.append(f"page errors: {errors}")
+    b.close()
+
+print(json.dumps(results, ensure_ascii=False, indent=1))
+print("FAILS:", fails if fails else "none")
