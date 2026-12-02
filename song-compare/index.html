@@ -97,10 +97,18 @@
   /* ארכיון */
   #archive .arow{display:grid;grid-template-columns:1fr auto;gap:8px 14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
   #archive .arow:last-child{border-bottom:none}
-  #archive .atitle{font-weight:700;unicode-bidi:plaintext}
+  #archive .atitle{font-weight:700;unicode-bidi:plaintext;text-align:right}
   #archive .ameta{color:var(--muted);font-size:.85rem}
   #archive .abtns{display:flex;gap:6px}
   #archive .ascore{font-weight:800;color:var(--accent)}
+  .rhy{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .rg{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;border:2px solid var(--r);border-radius:8px;padding:2px 8px;font-size:.9rem;background:color-mix(in srgb,var(--r) 8%,transparent)}
+  .rg .rl{font-size:.7rem;font-weight:700;color:#fff;background:var(--r);border-radius:4px;padding:0 5px}
+  .rg .rw{unicode-bidi:isolate;white-space:nowrap}
+  .rg .sep{color:var(--muted)}
+  .rg sup{font-size:.65rem;color:var(--muted);margin-inline-start:2px}
+  #rhymeBank{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+  #rhymeBank h3{margin:0 0 4px}
   #archSearch{font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:transparent;color:inherit;width:min(320px,100%)}
   .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 0.8s linear infinite;vertical-align:-2px}
   @keyframes s{to{transform:rotate(360deg)}}
@@ -142,6 +150,7 @@
     </div>
     <p class="key" id="archNote" style="margin-top:6px">כל השוואה שמסתיימת נשמרת כאן אוטומטית.</p>
     <div id="archList"></div>
+    <div id="rhymeBank" class="hidden"></div>
   </section>
 </main>
 
@@ -448,10 +457,15 @@ const SongEngine = (() => {
       groups.get(key).push({side,l,last});
     });
     const rhymeGroups=[]; let gi=0;
+    // זהות מילה: בלי אותיות שימוש בעברית (החלון = בחלון), גזע באנגלית
+    const wid=seg=>seg.toks.map(t=>t.lang==="he"? t.vars[t.vars.length-1] : t.stem).join(" ");
     for (const [key,list] of groups){
-      const words=new Set(list.map(e=>e.last.toks.map(t=>t.raw).join(" ")));
+      const words=new Set(list.map(e=>wid(e.last)));
       if (words.size<2) continue;
-      const g={key, idx:gi++, sides:new Set(list.map(e=>e.side)), size:list.length};
+      const seen=new Set(), items=[];
+      for (const e of list){ const k=wid(e.last); if (seen.has(k)) continue; seen.add(k);
+        items.push({side:e.side, word:e.last.t, norm:k, line:e.l.text}); }
+      const g={key, idx:gi++, sides:new Set(list.map(e=>e.side)), size:list.length, items};
       rhymeGroups.push(g);
       list.forEach(e=>{ e.last.rhyme=g.idx; e.l.rhyme=g.idx; });
     }
@@ -961,9 +975,44 @@ async function deleteArchive(id){
     else { archive.items=archive.items.filter(x=>x.id!==id); lsSave(archive.items); renderArchive(); }
   }catch(e){ $("archNote").textContent="המחיקה לא הצליחה. נסו שוב."; }
 }
+const rhymeCache=new Map();
+function rhymesOf(x){
+  const sig=String(x.songA||"")+"\u0000"+String(x.songB||"");
+  const c=rhymeCache.get(x.id); if (c && c.sig===sig) return c.groups;
+  let groups=[];
+  try{ groups=SongEngine.compare(String(x.songA||""),String(x.songB||"")).marks.rhymeGroups; }catch(e){ groups=[]; }
+  rhymeCache.set(x.id,{sig,groups}); return groups;
+}
+const RCOL=i=>`hsl(${[210,20,130,280,45,175,330,95][i%8]} 65% 45%)`;
+const RLET="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function rhymeChips(groups, nameOf){
+  return groups.map((g,i)=>`<span class="rg" style="--r:${RCOL(i)}" title="${g.sides&&g.sides.size===2?"חרוז שחוצה בין השירים":"חרוז בתוך שיר"}"><span class="rl">${RLET[i%26]}</span>${
+    g.items.map(it=>`<span class="rw" dir="auto" title="${esc(nameOf(it)+" — "+it.line)}">${esc(it.word)}${it.side?`<sup>${it.side==="A"?"א":"ב"}</sup>`:""}</span>`).join(`<span class="sep">·</span>`)}</span>`).join("");
+}
+function renderRhymeBank(items){
+  const bank=new Map();
+  for (const x of items){
+    for (const g of rhymesOf(x)){
+      if (!bank.has(g.key)) bank.set(g.key,{key:g.key, items:[], seen:new Set()});
+      const b=bank.get(g.key);
+      for (const it of g.items){
+        if (b.seen.has(it.norm)) continue; b.seen.add(it.norm);
+        const song = it.side==="A" ? (x.nameA||firstLine(String(x.songA||""))) : (x.nameB||firstLine(String(x.songB||"")));
+        b.items.push({word:it.word, line:it.line, song});
+      }
+    }
+  }
+  const groups=[...bank.values()].filter(b=>b.items.length>=2).sort((a,b)=>b.items.length-a.items.length);
+  const el=$("rhymeBank");
+  if (!groups.length){ el.classList.add("hidden"); el.innerHTML=""; return; }
+  el.classList.remove("hidden");
+  el.innerHTML=`<h3>ריכוז החרוזים</h3><p class="key">כל החרוזים מההשוואות ${$("archSearch").value?"שתואמות לחיפוש":"בארכיון"}, מקובצים לפי צליל הסיום. ריחוף על מילה מציג את השיר והשורה.</p>
+    <div class="rhy" id="rhymeBankList">${rhymeChips(groups, it=>it.song)}</div>`;
+}
 function renderArchive(){
   const q=SongEngine.normLine($("archSearch").value||"");
   const items=archive.items.filter(x=>!q || SongEngine.normLine([x.nameA,x.nameB,x.songA,x.songB].map(v=>String(v||"")).join(" ")).includes(q));
+  renderRhymeBank(items);
   if (!archive.items.length){ $("archList").innerHTML=`<p class="kind">עוד אין השוואות שמורות.</p>`; return; }
   if (!items.length){ $("archList").innerHTML=`<p class="kind">אין השוואות שתואמות לחיפוש.</p>`; return; }
   $("archList").innerHTML=items.map(x=>{
@@ -972,7 +1021,9 @@ function renderArchive(){
     const sc = x.sufficient && typeof x.score==="number" ? `<span class="ascore">${Math.round(x.score)}%</span>` : `<span class="kind">אין מספיק ראיות</span>`;
     return `<div class="arow" data-id="${esc(x.id)}"><div><div class="atitle" dir="auto">${esc(String(x.nameA||"")||firstLine(String(x.songA||"")))}</div>
       <div class="atitle" dir="auto" style="font-weight:400">מול: ${esc(String(x.nameB||"")||firstLine(String(x.songB||"")))}</div>
-      <div class="ameta">${sc} · ${esc(when)}${x.deep?" · כולל קריאת הקשר":""}</div></div>
+      <div class="ameta">${sc} · ${esc(when)}${x.deep?" · כולל קריאת הקשר":""}</div>
+      ${(()=>{ const g=rhymesOf(x); const nA=String(x.nameA||"")||"שיר א׳", nB=String(x.nameB||"")||"שיר ב׳";
+        return g.length? `<div class="rhy">${rhymeChips(g, it=>it.side==="A"?nA:nB)}</div>` : `<div class="ameta">לא נמצאו חרוזים</div>`; })()}</div>
       <div class="abtns"><button type="button" data-act="open">פתח</button><button type="button" data-act="del">מחק</button></div></div>`;
   }).join("");
 }

@@ -193,6 +193,16 @@ with sync_playwright() as p:
     n = pg.eval_on_selector_all("#archList .arow", "r=>r.length")
     results["archive_count"]=n
     if n!=2: fails.append(f"archive count {n}")
+    rh = pg.evaluate("""()=>({row:[...document.querySelectorAll('#archList .rg')].map(g=>g.innerText.replace(/\\s+/g,' ')),
+       bank:[...document.querySelectorAll('#rhymeBankList .rg')].map(g=>g.innerText.replace(/\\s+/g,' '))})""")
+    results["archive_rhymes"]=rh
+    if not rh["row"] or not rh["bank"]: fails.append("rhyme chips missing in archive")
+    # every rhyme word shown must be the last word of a real line in that archive's songs
+    words = pg.eval_on_selector_all("#archList .rw", "w=>w.map(x=>x.firstChild.textContent)")
+    alltext = HE_WAIT+"\n"+HE_WAIT2+"\n"+MIXED+"\n"+HE_PARTY
+    ends = {l.strip().split()[-1].strip(",.!?") for l in alltext.split("\n") if l.strip()}
+    bad=[w for w in words if w.strip(",.!?") not in ends]
+    if bad: fails.append(f"rhyme words not line endings: {bad}")
     pg.reload(); pg.wait_for_selector("#archList .arow")
     if pg.eval_on_selector_all("#archList .arow", "r=>r.length")!=2: fails.append("archive not persisted")
     pg.click("#archList .arow:nth-child(2) button[data-act=open]")
