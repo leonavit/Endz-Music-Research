@@ -65,6 +65,10 @@
 
   /* חלקי השיר */
   .s-intro{--s:#7dd3fc} .s-verse{--s:#c4b5fd} .s-pre{--s:#fcd34d} .s-chorus{--s:#f472b6} .s-bridge{--s:#6ee7b7} .s-outro{--s:#93a4c8}
+  .struct{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:8px;font-size:.78rem;min-height:0}
+  .struct .secl{margin:0}
+  .struct .ar{color:var(--muted)}
+  .struct button{min-height:28px;padding:0 10px;font-size:.78rem;border-radius:999px;margin-inline-start:6px}
   .tagbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
   .tg{min-height:32px;padding:2px 10px;font-size:.82rem;border-radius:999px;border:1px solid color-mix(in srgb,var(--s) 60%,transparent);color:var(--s);background:color-mix(in srgb,var(--s) 10%,transparent)}
   .tg:hover{border-color:var(--s);box-shadow:0 0 12px color-mix(in srgb,var(--s) 50%,transparent)}
@@ -234,6 +238,7 @@
       </div>
       <textarea id="songA" aria-label="מילות השיר הראשון" dir="auto" spellcheck="false" placeholder="הדביקו כאן את מילות השיר הראשון. שורה ריקה מפרידה בין בתים."></textarea>
       <div class="counts" id="countA" aria-live="polite">0 מילים · 0 שורות</div>
+      <div class="struct" id="structA"></div>
     </div>
     <div class="card">
       <label class="h" for="nameB"><span><span class="tag tagB">ב</span>שיר ב׳</span></label>
@@ -244,6 +249,7 @@
       </div>
       <textarea id="songB" aria-label="מילות השיר השני" dir="auto" spellcheck="false" placeholder="Paste the second song here · או את השיר השני"></textarea>
       <div class="counts" id="countB" aria-live="polite">0 מילים · 0 שורות</div>
+      <div class="struct" id="structB"></div>
     </div>
   </section>
 
@@ -998,7 +1004,22 @@ const SongEngine = (() => {
     return null;
   }
 
-  return {compare, counts, parseSong, analyzeSong, quoteInSong, normLine, sectionTag, CONCEPTS, SEC_TYPES};
+  // עטיפת השיר בתגיות לפי המבנה שזוהה (רק לשיר שאין בו תגיות)
+  function autoWrap(text){
+    const p=parseSong(text);
+    if (p.tagLines || !p.lines.length) return null;
+    const all=p.lines.map(l=>l.text).join(" ");
+    const he=(all.match(/[\u05D0-\u05EA]/g)||[]).length, en=(all.match(/[A-Za-z]/g)||[]).length;
+    const EN={intro:"Intro",verse:"Verse",pre:"Pre-Chorus",chorus:"Chorus",bridge:"Bridge",outro:"Outro"};
+    const tagOf=x=> en>he ? (EN[x.type]+(x.num?` ${x.num}`:"")) : x.label;
+    const out=[]; let cur=-1;
+    for (const l of p.lines){
+      if (l.stanza!==cur){ cur=l.stanza; if (out.length) out.push(""); out.push(`[${tagOf(p.sections[cur])}]`); }
+      out.push(l.text);
+    }
+    return out.join("\n");
+  }
+  return {compare, autoWrap, counts, parseSong, analyzeSong, quoteInSong, normLine, sectionTag, CONCEPTS, SEC_TYPES};
 })();
 window.SongEngine = SongEngine;
 
@@ -1011,10 +1032,32 @@ let curNames={A:"",B:""};
 const songName = s => (curNames[s]||"").trim() || (s==="A" ? "שיר א׳" : "שיר ב׳");
 const refOf = l => `${l.sec ? l.sec.label : "בית "+(l.stanza+1)}, שורה ${l.lineInStanza}`;
 
+const preWrap={A:null,B:null};
+function renderStruct(side){
+  const el=$("struct"+side); const t=$("song"+side).value;
+  const p=SongEngine.parseSong(t);
+  if (!p.lines.length || p.sections.plain && !p.tagLines){ el.innerHTML= preWrap[side]!=null ? undoBtn(side) : ""; return; }
+  el.innerHTML=`<span class="kind">מבנה:</span>`+p.sections.map(x=>`<span class="secl s-${x.type}">${esc(x.label)}</span>`).join(`<span class="ar">←</span>`)+(preWrap[side]!=null? undoBtn(side) : "");
+}
+const undoBtn=side=>`<button type="button" data-undo="${side}">בטל עטיפה</button>`;
+function wrapSide(side){
+  const ta=$("song"+side); const w=SongEngine.autoWrap(ta.value);
+  if (w==null || w===ta.value) return false;
+  preWrap[side]=ta.value; ta.value=w; updateCount(side); return true;
+}
+["A","B"].forEach(side=>{
+  const ta=$("song"+side);
+  ta.addEventListener("paste",()=>setTimeout(()=>{ delete ta.dataset.nowrap; wrapSide(side); },0));
+  ta.addEventListener("input",e=>{ if (e.inputType && e.inputType!=="insertFromPaste") { /* עריכה ידנית: העטיפה נשמרת, הביטול כבר לא רלוונטי */ preWrap[side]=null; renderStruct(side); } });
+  $("struct"+side).addEventListener("click",e=>{ const b=e.target.closest("button[data-undo]"); if (!b || preWrap[side]==null) return;
+    ta.value=preWrap[side]; preWrap[side]=null; ta.dataset.nowrap="1"; updateCount(side); });
+});
+
 function updateCount(side){
   const t=$("song"+side).value, c=SongEngine.counts(t), el=$("count"+side);
   el.innerHTML = `<span class="cw"><b>${c.words}</b> מילים</span> · <span class="cl"><b>${c.lines}</b> שורות</span>` + (c.stanzas>1? ` · ${c.stanzas} קטעים`:"") + (c.tags? ` · ${c.tags} תגיות`:"");
   el.classList.remove("err");
+  renderStruct(side);
 }
 ["A","B"].forEach(s=>{ $("song"+s).addEventListener("input",()=>updateCount(s)); updateCount(s); });
 // הוספת תגית חלק בתחילת השורה שבה נמצא הסמן
@@ -1424,6 +1467,7 @@ function openFromArchive(item){
 let running=false;
 async function run(){
   if (running) return;
+  for (const sd of ["A","B"]) if (!$("song"+sd).dataset.nowrap) wrapSide(sd);
   const textA=$("songA").value, textB=$("songB").value;
   const names={A:$("nameA").value.trim().slice(0,80), B:$("nameB").value.trim().slice(0,80)};
   curNames=names;
@@ -1532,7 +1576,8 @@ I guess I always will
 I still set the table for two
 just in case you come home`;
   $("nameA").value="אור במסדרון"; $("nameB").value="Table for Two";
-  updateCount("A"); updateCount("B");
+  preWrap.A=preWrap.B=null; delete $("songA").dataset.nowrap; delete $("songB").dataset.nowrap;
+  wrapSide("A"); wrapSide("B"); updateCount("A"); updateCount("B");
 });
 </script>
 </body>

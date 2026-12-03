@@ -211,7 +211,18 @@ with sync_playwright() as p:
     results["sections"]={"A":flowA,"B":flowB}
     if flowA != ["פתיחה","בית 1","קדם פזמון","פזמון","גשר","סיום"]: fails.append(f"section flow A wrong {flowA}")
     if "פזמון" not in flowB: fails.append(f"auto chorus not detected in B {flowB}")
-    if "זוהה אוטומטית" not in pg.inner_text("#svB"): fails.append("auto-detected note missing")
+    if "[Chorus]" not in pg.input_value("#songB"): fails.append("song B was not auto-wrapped on compare")
+    # paste wraps immediately; undo restores the original
+    pg.evaluate("t=>{const a=document.getElementById('songB'); a.value=t; a.dataset.nowrap=''; a.dispatchEvent(new Event('input')); a.dispatchEvent(new Event('paste'));}", EN_TABLE)
+    pg.wait_for_function("document.getElementById('songB').value.startsWith('[')")
+    wrapped = pg.input_value("#songB")
+    struct = pg.inner_text("#structB")
+    results["wrap_on_paste"]={"head":wrapped.split("\n")[:3], "struct":struct}
+    if "פזמון" not in struct: fails.append(f"structure strip missing: {struct}")
+    pg.click("#structB button[data-undo]")
+    if pg.input_value("#songB") != EN_TABLE: fails.append("undo wrap did not restore original")
+    pg.click("#compareBtn"); pg.wait_for_selector("#scoreCard")
+    if pg.input_value("#songB") != EN_TABLE: fails.append("compare re-wrapped after undo")
     refs = pg.eval_on_selector_all("[data-song=A] + .ref", "x=>x.map(e=>e.textContent)")
     if refs and not any(r.split(",")[0] in ("פתיחה","בית 1","קדם פזמון","פזמון","גשר","סיום") for r in refs): fails.append(f"refs not using section labels {refs}")
     # automatic structure detection (no tags)
@@ -346,7 +357,7 @@ with sync_playwright() as p:
     if pg.eval_on_selector_all("#archList .arow", "r=>r.length")!=2: fails.append("archive not persisted")
     pg.click("#archList .arow:nth-child(2) button[data-act=open]")
     pg.wait_for_selector("#scoreCard"); OPENALL()
-    if pg.input_value("#songA")!=HE_WAIT: fails.append("open from archive did not restore")
+    if pg.input_value("#songA")!=pg.evaluate("t=>SongEngine.autoWrap(t)", HE_WAIT): fails.append("open from archive did not restore")
     results["reopened"]=pg.inner_text("#pct")
     pg.fill("#archSearch","DJ")
     results["search"]=pg.eval_on_selector_all("#archList .arow", "r=>r.length")
