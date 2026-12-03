@@ -148,6 +148,9 @@ with sync_playwright() as p:
         results[name] = {"pct": pct, "score": int(m.group(1)) if m else None, "rows": rows, "sugg": nsugg,
                          "quotes": len(quotes), "counts": [ca, cb], "expl": expl}
         if nsugg > 3: fails.append(f"{name}: more than 3 suggestions")
+        wcards = pg.eval_on_selector_all("#writer > .card", "cs=>cs.map(c=>({m:c.querySelectorAll('.m').length, t:c.querySelectorAll('ol.wtips > li').length, titles:[...c.querySelectorAll('ol.wtips > li > strong')].map(x=>x.textContent)}))")
+        results[name]["writer"] = wcards
+        if len(wcards)!=2 or any(c["m"]!=4 or c["t"]>4 for c in wcards): fails.append(f"{name}: writer section malformed {wcards}")
         if m is None: fails.append(f"{name}: no percent ({pct})")
 
     # ordering: close pair (same meaning, different words/languages) > different topics
