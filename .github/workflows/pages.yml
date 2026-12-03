@@ -1,35 +1,41 @@
-name: Deploy song-compare to GitHub Pages
+name: Publish song-compare to gh-pages
 
 on:
   push:
     branches: [main]
+    paths: ["song-compare/index.html", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  publish:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build site
+      - name: Update gh-pages branch
         run: |
-          mkdir -p _site
-          cp song-compare/index.html _site/index.html
-          touch _site/.nojekyll
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          set -e
+          mkdir -p /tmp/site
+          cp song-compare/index.html /tmp/site/index.html
+          touch /tmp/site/.nojekyll
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages --depth=1 || true
+          if git rev-parse --verify -q origin/gh-pages >/dev/null; then
+            git checkout -B gh-pages origin/gh-pages
+          else
+            git checkout --orphan gh-pages
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a /tmp/site/. .
+          git add -A
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Publish song-compare from ${GITHUB_SHA::7}"
+          git push origin gh-pages

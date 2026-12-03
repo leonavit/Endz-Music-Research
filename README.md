@@ -18,9 +18,9 @@
 
 ### צפייה בדפדפן (GitHub Pages)
 
-הקובץ `.github/workflows/pages.yml` מפרסם את הכלי בכל דחיפה ל-`main`.
-הפעלה חד־פעמית: Settings ← Pages ← Source: **GitHub Actions**.
-הכתובת: `https://leonavit.github.io/Endz-Music-Research/`
+האתר: https://leonavit.github.io/Endz-Music-Research/
+
+GitHub Pages מוגש מהענף `gh-pages`. הקובץ `.github/workflows/pages.yml` מעדכן אותו אוטומטית מ-`song-compare/index.html` בכל דחיפה ל-`main`.
 
 ב-GitHub Pages הכלי פועל עם המנוע המקומי והארכיון נשמר בדפדפן. ההעמקה בעזרת Claude והארכיון המשותף פועלים רק בגרסת הארטיפקט.
 
