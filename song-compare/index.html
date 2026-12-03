@@ -229,7 +229,7 @@
       <label class="h" for="nameA"><span><span class="tag tagA">א</span>שיר א׳</span></label>
       <input class="name" id="nameA" type="text" dir="auto" maxlength="80" autocomplete="off" placeholder="שם השיר (לא חובה)" aria-label="שם השיר הראשון">
       <div class="tagbar" data-for="songA" role="toolbar" aria-label="הוספת תגית חלק בשיר">
-        <span class="kind">סימון חלק:</span>
+        <span class="kind">תיקון ידני (לא חובה):</span>
         <button type="button" data-tag="פתיחה" class="tg s-intro">פתיחה</button><button type="button" data-tag="בית" class="tg s-verse">בית</button><button type="button" data-tag="קדם פזמון" class="tg s-pre">קדם פזמון</button><button type="button" data-tag="פזמון" class="tg s-chorus">פזמון</button><button type="button" data-tag="גשר" class="tg s-bridge">גשר</button><button type="button" data-tag="סיום" class="tg s-outro">סיום</button>
       </div>
       <textarea id="songA" aria-label="מילות השיר הראשון" dir="auto" spellcheck="false" placeholder="הדביקו כאן את מילות השיר הראשון. שורה ריקה מפרידה בין בתים."></textarea>
@@ -239,7 +239,7 @@
       <label class="h" for="nameB"><span><span class="tag tagB">ב</span>שיר ב׳</span></label>
       <input class="name" id="nameB" type="text" dir="auto" maxlength="80" autocomplete="off" placeholder="Song title · שם השיר (לא חובה)" aria-label="שם השיר השני">
       <div class="tagbar" data-for="songB" role="toolbar" aria-label="הוספת תגית חלק בשיר">
-        <span class="kind">סימון חלק:</span>
+        <span class="kind">תיקון ידני (לא חובה):</span>
         <button type="button" data-tag="פתיחה" class="tg s-intro">פתיחה</button><button type="button" data-tag="בית" class="tg s-verse">בית</button><button type="button" data-tag="קדם פזמון" class="tg s-pre">קדם פזמון</button><button type="button" data-tag="פזמון" class="tg s-chorus">פזמון</button><button type="button" data-tag="גשר" class="tg s-bridge">גשר</button><button type="button" data-tag="סיום" class="tg s-outro">סיום</button>
       </div>
       <textarea id="songB" aria-label="מילות השיר השני" dir="auto" spellcheck="false" placeholder="Paste the second song here · או את השיר השני"></textarea>
@@ -607,6 +607,88 @@ const SongEngine = (() => {
     }
     return null;
   }
+  // ---------- זיהוי מבנה אוטומטי ----------
+  const lineToks=t=>normLine(t).split(" ").filter(Boolean);
+  function lineSim(a,b){
+    if (a===b) return 1;
+    const A=new Set(lineToks(a)), B=new Set(lineToks(b)); if (!A.size||!B.size) return 0;
+    let n=0; for (const x of A) if (B.has(x)) n++;
+    return n/(A.size+B.size-n);
+  }
+  const sameLine=(a,b)=>lineSim(a,b)>=0.75;
+  // רצף שורות שחוזר (לפחות 2 שורות, לפחות פעמיים) = פזמון; השאר מתחלק סביבו
+  function splitByRepeats(lines){
+    const n=lines.map(l=>normLine(l.text)), N=n.length;
+    let best=null;
+    for (let k=Math.min(8,Math.floor(N/2)); k>=2 && !best; k--){
+      for (let i=0;i+k<=N && !best;i++){
+        const occ=[i];
+        for (let j=i+k;j+k<=N;){
+          let ok=true; for (let t=0;t<k;t++) if (!sameLine(n[i+t],n[j+t])){ ok=false; break; }
+          if (ok){ occ.push(j); j+=k; } else j++;
+        }
+        if (occ.length>=2) best={k,occ};
+      }
+    }
+    if (!best) return;
+    const cuts=new Set([0]);
+    for (const o of best.occ){ cuts.add(o); cuts.add(o+best.k); }
+    let st=-1, li=0;
+    lines.forEach((l,i)=>{ if (cuts.has(i)){ st++; li=0; } li++; l.stanza=st; l.lineInStanza=li; });
+  }
+  function detectStructure(lines, count, tags){
+    const out=new Array(count).fill(null);
+    if (count<2) return out;
+    const S=[...Array(count)].map((_,i)=>lines.filter(l=>l.stanza===i).map(l=>normLine(l.text)));
+    const cover=(a,b)=>a.filter(x=>b.some(y=>sameLine(x,y))).length/a.length;
+    // אשכולות של בתים חוזרים
+    const cl=new Array(count).fill(-1); let c=0;
+    for (let i=0;i<count;i++){
+      if (cl[i]>=0 || tags[i]) continue;
+      const mem=[i];
+      for (let j=i+1;j<count;j++) if (cl[j]<0 && !tags[j] && cover(S[i],S[j])>=0.6 && cover(S[j],S[i])>=0.5) mem.push(j);
+      if (mem.length>=2){ mem.forEach(m=>cl[m]=c); c++; }
+    }
+    const clusters=[...Array(c)].map((_,k)=>cl.map((v,i)=>v===k?i:-1).filter(i=>i>=0));
+    // פזמון: האשכול שחוזר הכי הרבה פעמים (בשוויון – הארוך יותר)
+    const chorusC=clusters.slice().sort((a,b)=>b.length-a.length || S[b[0]].length-S[a[0]].length)[0];
+    if (chorusC) chorusC.forEach(i=>out[i]="chorus");
+    else {
+      // בלי בית שחוזר במלואו: בית שכל שורותיו מופיעות בבתים אחרים הוא רפרן/פזמון
+      for (let i=0;i<count;i++){ if (tags[i] || S[i].length<2) continue;
+        const others=S.filter((_,j)=>j!==i).flat();
+        if (S[i].every(x=>others.some(y=>sameLine(x,y)))) out[i]="chorus"; }
+    }
+    const isChorus=i=> tags[i] ? tags[i].type==="chorus" : out[i]==="chorus";
+    // קדם פזמון: אשכול חוזר שכל מופע שלו בא מיד לפני פזמון
+    for (const k of clusters){ if (k===chorusC) continue;
+      if (k.every(i=>i+1<count && isChorus(i+1)) && S[k[0]].length<=4) k.forEach(i=>out[i]="pre"); }
+    const anyChorus=[...Array(count)].some((_,i)=>isChorus(i));
+    if (!anyChorus) return out;
+    const free=i=>!tags[i] && !out[i];
+    // אורך טיפוסי של בית: חציון הבתים שאינם פזמון/קדם פזמון, בלי הבית הנבדק
+    const medOther=skip=>{ const ls=S.map((x,i)=>[x.length,i]).filter(([,i])=>i!==skip && !out[i] && !(tags[i]&&tags[i].type!=="verse")).map(([n])=>n).sort((a,b)=>a-b);
+      return ls.length? ls[Math.floor(ls.length/2)] : 0; };
+    const short=(i)=>{ const m=medOther(i); return m>0 && S[i].length<=4 && S[i].length<=m*0.6; };
+    // פתיחה ו/או סיום
+    if (count>=3 && free(0) && short(0)) out[0]="intro";
+    const L=count-1;
+    if (count>=3 && free(L)){
+      const chorusLines = chorusC ? S[chorusC[0]] : [];
+      const partialChorus = chorusLines.length && S[L].length<chorusLines.length && cover(S[L],chorusLines)>=0.5;
+      const bookend = out[0]==="intro" && cover(S[L],S[0])>=0.6;
+      if (partialChorus || bookend || short(L)) out[L]="outro";
+    }
+    // גשר: חלק חד־פעמי אחרי הפזמון השני, כשכבר היו שני בתים
+    let ch=0, verses=0;
+    for (let i=0;i<count;i++){
+      if (isChorus(i)){ ch++; continue; }
+      if (!free(i) || cl[i]>=0){ continue; }
+      if (ch>=2 && verses>=2 && i<count-1){ out[i]="bridge"; break; }
+      verses++;
+    }
+    return out;
+  }
   function parseSong(text){
     const raw = String(text||"").replace(/\r\n?/g,"\n");
     const rows = raw.split("\n");
@@ -620,30 +702,24 @@ const SongEngine = (() => {
       lineInStanza++;
       lines.push({text:t, stanza, lineInStanza, idx:lines.length});
     }
+    // שיר שהודבק בלי שורות ריקות: מפצלים לפי רצפים חוזרים של שורות
+    if (lines.length>=8 && !tags.some(Boolean) && lines.every(l=>l.stanza===0)) splitByRepeats(lines);
     const stanzaCount = lines.length ? lines[lines.length-1].stanza+1 : 0;
     const tagged = tags.some(Boolean);
-    // בלי תגיות: בית שכל שורותיו חוזרות בבית אחר = פזמון (זיהוי אוטומטי)
-    const auto=[];
-    if (!tagged && stanzaCount>=2){
-      const byStanza=[...Array(stanzaCount)].map((_,i)=>lines.filter(l=>l.stanza===i).map(l=>normLine(l.text)));
-      byStanza.forEach((ls,i)=>{
-        if (ls.length<2) return;
-        const others=new Set(byStanza.filter((_,j)=>j!==i).flat());
-        if (ls.every(x=>others.has(x))) auto[i]=true;
-      });
-    }
-    const hasAuto=auto.some(Boolean);
+    const auto = detectStructure(lines, stanzaCount, tags);
+    const hasAuto = auto.some(t=>t && t!=="verse") ;
     let verseN=0; const sections=[];
     for (let i=0;i<stanzaCount;i++){
-      const tg=tags[i]; const type = tg? tg.type : (auto[i]? "chorus" : "verse");
+      const tg=tags[i]; const type = tg? tg.type : (hasAuto && auto[i]) || "verse";
       let num = tg && tg.num ? tg.num : null;
       if (type==="verse"){ verseN++; if (!num) num=String(verseN); }
       const T=SEC_TYPES[type];
       const label = type==="verse" ? `בית ${num}` : T.he+(num?` ${num}`:"");
       const def = type==="verse" ? `בית ${num}` : T.def+(num?` ${num}`:"");
-      sections.push({type, num, label, def, auto: !tg && !!auto[i]});
+      sections.push({type, num, label, def, auto: !tg && hasAuto});
     }
     sections.plain = !tagged && !hasAuto;
+    sections.autoDetected = hasAuto;
     lines.forEach(l=>{ l.sec=sections[l.stanza]; });
     return {lines, stanzaCount, sections, tagLines};
   }
@@ -1091,11 +1167,11 @@ function songsView(res){
   const col=(side)=>{
     const an=res[side]; let h=""; let cur=-1;
     const secs=an.sections||[]; const showSec=secs.length && !secs.plain;
-    if (showSec) h+=`<div class="flow" aria-label="מבנה השיר">${secs.map(x=>`<span class="secl s-${x.type}">${esc(x.label)}</span>`).join(`<span class="ar">←</span>`)}</div>`;
+    if (showSec) h+=`<div class="flow" aria-label="מבנה השיר">${secs.map(x=>`<span class="secl s-${x.type}">${esc(x.label)}</span>`).join(`<span class="ar">←</span>`)}</div>${secs.autoDetected?`<p class="key" style="margin-top:-6px">המבנה זוהה אוטומטית לפי חזרות ואורך הבתים.</p>`:""}`;
     for (const l of an.lines){
       if (l.stanza!==cur){ if (cur>=0) h+=`</div>`;
         const x=secs[l.stanza];
-        h+= showSec ? `<div class="stz has-sec s-${x.type}"><span class="secl s-${x.type}">${esc(x.label)}${x.auto?" <small>· זוהה</small>":""}</span><br>` : `<div class="stz">`;
+        h+= showSec ? `<div class="stz has-sec s-${x.type}"><span class="secl s-${x.type}">${esc(x.label)}</span><br>` : `<div class="stz">`;
         cur=l.stanza; }
       h+=`<span class="ln" dir="auto">`;
       for (const sg of l.segs){
@@ -1431,19 +1507,16 @@ window.addEventListener("unhandledrejection", e=>{ running=false; $("compareBtn"
 
 /* ---------- דוגמה ---------- */
 $("sampleBtn").addEventListener("click",()=>{
-  $("songA").value=`[בית]
-השארתי לך אור במסדרון
+  $("songA").value=`השארתי לך אור במסדרון
 והדלת לא נעולה
 אם תחזור באמצע הלילה
 לא תצטרך לדפוק בכלל
 
-[בית]
 מאז שהלכת הבית שקט מדי
 הכיסא שלך עוד ליד החלון
 אני מתגעגע ולא אומר
 רק מחכה שתחזור
 
-[פזמון]
 השארתי לך אור במסדרון
 והדלת לא נעולה`;
   $("songB").value=`I still set the table for two

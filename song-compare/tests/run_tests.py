@@ -211,9 +211,101 @@ with sync_playwright() as p:
     results["sections"]={"A":flowA,"B":flowB}
     if flowA != ["פתיחה","בית 1","קדם פזמון","פזמון","גשר","סיום"]: fails.append(f"section flow A wrong {flowA}")
     if "פזמון" not in flowB: fails.append(f"auto chorus not detected in B {flowB}")
-    if not pg.eval_on_selector_all("#svB .secl small", "x=>x.length"): fails.append("auto-detected mark missing")
+    if "זוהה אוטומטית" not in pg.inner_text("#svB"): fails.append("auto-detected note missing")
     refs = pg.eval_on_selector_all("[data-song=A] + .ref", "x=>x.map(e=>e.textContent)")
     if refs and not any(r.split(",")[0] in ("פתיחה","בית 1","קדם פזמון","פזמון","גשר","סיום") for r in refs): fails.append(f"refs not using section labels {refs}")
+    # automatic structure detection (no tags)
+    songs = {
+    "pop_full": """שקט בחדר
+    רק אני והחלון
+    
+    אני קם בבוקר
+    והכוס שלך עוד כאן
+    אני שותה לאט
+    כאילו יש זמן
+    
+    ועוד רגע זה בא
+    אני מרגיש את זה
+    
+    תחזרי אליי הלילה
+    האור עוד דולק
+    תחזרי אליי הלילה
+    הדלת פתוחה
+    
+    אני יוצא לרחוב
+    כל פנים מזכירות
+    את הדרך שהלכנו
+    בין הבתים הישנים
+    
+    ועוד רגע זה בא
+    אני מרגיש את זה
+    
+    תחזרי אליי הלילה
+    האור עוד דולק
+    תחזרי אליי הלילה
+    הדלת פתוחה
+    
+    אולי זה לא יקרה
+    אולי רק אני מחכה
+    אבל השמיים זזים
+    ומשהו מתחיל
+    
+    תחזרי אליי הלילה
+    האור עוד דולק
+    תחזרי אליי הלילה
+    הדלת פתוחה
+    
+    האור עוד דולק""",
+    "no_blanks": """I wake up at seven
+    the kettle starts to sing
+    your cup is on the counter
+    I don't touch a thing
+    come back home tonight
+    the porch light's burning bright
+    come back home tonight
+    I left the door unlocked
+    I drive the empty highway
+    the radio is low
+    I count the passing mile signs
+    there's nowhere else to go
+    come back home tonight
+    the porch light's burning bright
+    come back home tonight
+    I left the door unlocked""",
+    "chorus_variation": """We ran through the rain
+    laughing at the sky
+    
+    Hold on, hold on to me
+    don't let the night end
+    hold on, hold on to me
+    my only friend
+    
+    Years went by so fast
+    we never said goodbye
+    
+    Hold on, hold on to me
+    don't let the morning end
+    hold on, hold on to me
+    my only friend""",
+    "no_structure": """Line one of a poem
+    line two of a poem
+    
+    Another stanza here
+    with nothing that repeats
+    
+    And a final thought
+    that ends the piece""",
+    }
+    expect = {"pop_full":["פתיחה","בית 1","קדם פזמון","פזמון","בית 2","קדם פזמון","פזמון","גשר","פזמון","סיום"],
+              "no_blanks":["בית 1","פזמון","בית 2","פזמון"],
+              "chorus_variation":["בית 1","פזמון","בית 2","פזמון"],
+              "no_structure":None}
+    for k,v in songs.items():
+        r=pg.evaluate("t=>{const p=SongEngine.parseSong(t);return {plain:p.sections.plain, s:p.sections.map(x=>x.label)}}", v)
+        if expect[k] is None:
+            if not r["plain"]: fails.append(f"structure {k}: expected no labels, got {r['s']}")
+        elif r["plain"] or r["s"]!=expect[k]: fails.append(f"structure {k}: {r['s']}")
+    results["structure_auto"]="checked"
     # toolbar inserts a tag at the start of the caret line
     pg.fill("#songA", "שורה אחת\nשורה שתיים")
     pg.evaluate("()=>{const t=document.getElementById('songA'); t.focus(); t.setSelectionRange(12,12);}")
