@@ -40,6 +40,17 @@ with sync_playwright() as p:
     pg.wait_for_function("document.querySelectorAll('#botMsgs .bm.me').length===1")
     w = pg.evaluate("window.__fbWrites")
     if not any(x.startswith("suggestions/") for x in w): fails.append(f"idea not written to suggestions {w}")
+    ctx.close()
+    # #ideas opens the bot directly
+    ctx = b.new_context(reduced_motion="reduce"); pg = ctx.new_page(); pg.route("**/firebasejs/**", lambda r: r.abort()); pg.goto(URL+"#ideas")
+    pg.wait_for_timeout(300)
+    if not pg.is_visible("#botPanel"): fails.append("#ideas did not open the bot")
+    ctx.close()
+    # inside Claude: the bot points to the shared site instead of keeping a separate list
+    ctx = b.new_context(reduced_motion="reduce"); ctx.add_init_script("window.claude={use:async()=>null}")
+    pg = ctx.new_page(); pg.goto(URL); pg.click("#botFab")
+    href = pg.get_attribute("#botMsgs a.golink","href") if pg.query_selector("#botMsgs a.golink") else None
+    if href != "https://leonavit.github.io/Endz-Music-Research/#ideas" or pg.is_visible("#botForm"): fails.append(f"Claude page bot should link to shared site ({href})")
     ctx.close(); b.close()
 print("FAILS:", fails if fails else "none")
 sys.exit(1 if fails else 0)

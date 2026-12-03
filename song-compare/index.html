@@ -227,6 +227,7 @@
   .bm.me{align-self:flex-end;background:linear-gradient(135deg,rgba(103,232,249,.22),rgba(244,114,182,.18));border:1px solid rgba(103,232,249,.35);border-start-end-radius:4px}
   .bm .meta{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:4px;font-size:.72rem;color:var(--muted)}
   .bm .del{min-height:24px;padding:0 6px;font-size:.72rem;border-radius:6px;background:none}
+  .bm.golink{display:block;text-decoration:none;color:#05061a;font-weight:800;text-align:center;background:linear-gradient(90deg,var(--a),var(--b) 60%,var(--accent-2));border:0}
   .bday{align-self:center;font-size:.72rem;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 10px}
   .bform{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
   .bform textarea{unicode-bidi:plaintext;flex:1;min-height:44px;max-height:120px;resize:none;padding:10px 12px;line-height:1.4}
@@ -1714,7 +1715,10 @@ function ideasLocal(note){
   ideas.mode="local"; ideas.items=ideasLsLoad(); ideasNote(note||"הרעיונות נשמרים בדפדפן הזה"); renderIdeas();
 }
 let ideasBackend=null;
+const SHARED_SITE="https://leonavit.github.io/Endz-Music-Research/";
 async function ideasInit(){
+  // בתוך Claude אין גישה ל-Firebase: כדי שכל הרעיונות יהיו במקום אחד, הבוט מפנה לאתר המשותף
+  if (window.claude){ ideas.mode="redirect"; ideasBackend="redirect"; ideasNote("הרעיונות נאספים באתר המשותף"); renderIdeas(); return; }
   await archiveReady;
   // Firebase (אתר עצמאי) > ארכיון Claude > דפדפן
   if (fb && ideasBackend!=="fb"){
@@ -1745,7 +1749,14 @@ async function ideasInit(){
 }
 function fmtTime(ts){ const d=new Date(Number(ts)||0); return isNaN(d)? "" : d.toLocaleString("he-IL",{dateStyle:"short",timeStyle:"short"}); }
 function renderIdeas(){
-  const box=$("botMsgs"); const atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<40;
+  const box=$("botMsgs");
+  if (ideas.mode==="redirect"){
+    $("botForm").classList.add("hidden"); $("botCopy").classList.add("hidden");
+    box.innerHTML=`<div class="bm bot">כל הרעיונות נאספים במקום אחד – באתר המשותף, כדי שיופיעו בכל מכשיר ודפדפן.</div>
+      <a class="bm bot golink" href="${SHARED_SITE}#ideas" target="_blank" rel="noopener">פתחו את הבוט באתר המשותף ↗</a>
+      <div class="bm bot" dir="ltr" style="font-size:.8rem">${SHARED_SITE}</div>`;
+    $("botBadge").classList.add("hidden"); return;
+  } const atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<40;
   let h=`<div class="bm bot">${esc(BOT_HI)}</div>`;
   if (!ideas.items.length) h+=`<div class="bm bot">עוד אין רעיונות. תהיו הראשונים 🙂</div>`;
   else h+=`<div class="bday">${ideas.items.length} רעיונות שמורים</div>`;
@@ -1812,6 +1823,8 @@ $("botCopy").addEventListener("click",async()=>{
 });
 renderIdeas();
 ideasInit();
+if (location.hash==="#ideas") setTimeout(()=>botOpen(true),0);
+addEventListener("hashchange",()=>{ if (location.hash==="#ideas") botOpen(true); });
 
 /* ---------- שדה כוכבים ---------- */
 {
