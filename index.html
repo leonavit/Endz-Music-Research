@@ -49,7 +49,11 @@
   @media (max-width:760px){.inputs{grid-template-columns:1fr}}
   .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;
     -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 10px 40px rgba(0,0,10,.45), inset 0 1px 0 rgba(255,255,255,.05)}
-  label.h{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;margin-bottom:10px}
+  label.h{display:flex;justify-content:space-between;align-items:baseline;font-weight:700}
+  .hrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .tagtoggle{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:2px 10px;font-size:.8rem;color:var(--muted);border-radius:999px}
+  .tagtoggle svg{width:16px;height:16px}
+  .tagtoggle[aria-expanded="true"]{color:var(--accent);border-color:var(--accent);box-shadow:var(--glow)}
   .tag{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#05061a;font-size:.8rem;font-weight:800;margin-inline-end:8px;vertical-align:-2px}
   .tagA{background:var(--a);box-shadow:0 0 14px var(--a)} .tagB{background:var(--b);box-shadow:0 0 14px var(--b)}
   input.name,textarea,#archSearch{width:100%;font:inherit;color:inherit;background:rgba(5,6,26,.55);border:1px solid var(--line);border-radius:12px;padding:10px 12px;unicode-bidi:plaintext}
@@ -265,9 +269,10 @@
 
   <section class="inputs">
     <div class="card">
-      <label class="h" for="nameA"><span><span class="tag tagA">א</span>שיר א׳</span></label>
+      <div class="hrow"><label class="h" for="nameA"><span><span class="tag tagA">א</span>שיר א׳</span></label>
+        <button type="button" class="tagtoggle" data-bar="tagbarA" aria-expanded="false" aria-controls="tagbarA" title="תיקון ידני של חלקי השיר" aria-label="תיקון ידני של חלקי השיר"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7.5" cy="7.5" r="1.6" fill="currentColor"/></svg><span>חלקי השיר</span></button></div>
       <input class="name" id="nameA" type="text" dir="auto" maxlength="80" autocomplete="off" placeholder="שם השיר (לא חובה)" aria-label="שם השיר הראשון">
-      <div class="tagbar" data-for="songA" role="toolbar" aria-label="הוספת תגית חלק בשיר">
+      <div class="tagbar hidden" id="tagbarA" data-for="songA" role="toolbar" aria-label="הוספת תגית חלק בשיר">
         <span class="kind">תיקון ידני (לא חובה):</span>
         <button type="button" data-tag="פתיחה" class="tg s-intro">פתיחה</button><button type="button" data-tag="בית" class="tg s-verse">בית</button><button type="button" data-tag="קדם פזמון" class="tg s-pre">קדם פזמון</button><button type="button" data-tag="פזמון" class="tg s-chorus">פזמון</button><button type="button" data-tag="גשר" class="tg s-bridge">גשר</button><button type="button" data-tag="סיום" class="tg s-outro">סיום</button>
       </div>
@@ -276,9 +281,10 @@
       <div class="struct" id="structA"></div>
     </div>
     <div class="card">
-      <label class="h" for="nameB"><span><span class="tag tagB">ב</span>שיר ב׳</span></label>
+      <div class="hrow"><label class="h" for="nameB"><span><span class="tag tagB">ב</span>שיר ב׳</span></label>
+        <button type="button" class="tagtoggle" data-bar="tagbarB" aria-expanded="false" aria-controls="tagbarB" title="תיקון ידני של חלקי השיר" aria-label="תיקון ידני של חלקי השיר"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7.5" cy="7.5" r="1.6" fill="currentColor"/></svg><span>חלקי השיר</span></button></div>
       <input class="name" id="nameB" type="text" dir="auto" maxlength="80" autocomplete="off" placeholder="Song title · שם השיר (לא חובה)" aria-label="שם השיר השני">
-      <div class="tagbar" data-for="songB" role="toolbar" aria-label="הוספת תגית חלק בשיר">
+      <div class="tagbar hidden" id="tagbarB" data-for="songB" role="toolbar" aria-label="הוספת תגית חלק בשיר">
         <span class="kind">תיקון ידני (לא חובה):</span>
         <button type="button" data-tag="פתיחה" class="tg s-intro">פתיחה</button><button type="button" data-tag="בית" class="tg s-verse">בית</button><button type="button" data-tag="קדם פזמון" class="tg s-pre">קדם פזמון</button><button type="button" data-tag="פזמון" class="tg s-chorus">פזמון</button><button type="button" data-tag="גשר" class="tg s-bridge">גשר</button><button type="button" data-tag="סיום" class="tg s-outro">סיום</button>
       </div>
@@ -1114,6 +1120,11 @@ function updateCount(side){
   renderStruct(side);
 }
 ["A","B"].forEach(s=>{ $("song"+s).addEventListener("input",()=>updateCount(s)); updateCount(s); });
+// פתיחה/סגירה של סרגל התיקון הידני (סגור כברירת מחדל)
+document.querySelectorAll(".tagtoggle").forEach(b=>b.addEventListener("click",()=>{
+  const bar=$(b.dataset.bar), open=bar.classList.contains("hidden");
+  bar.classList.toggle("hidden",!open); b.setAttribute("aria-expanded",String(open));
+}));
 // הוספת תגית חלק בתחילת השורה שבה נמצא הסמן
 document.querySelectorAll(".tagbar").forEach(bar=>bar.addEventListener("click",e=>{
   const b=e.target.closest("button[data-tag]"); if (!b) return;
