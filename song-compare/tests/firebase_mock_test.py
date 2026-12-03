@@ -27,28 +27,29 @@ def serve(route):
     body = APP if "firebase-app" in u else AUTH if "firebase-auth" in u else FS
     route.fulfill(status=200, content_type="application/javascript", body=body, headers={"Access-Control-Allow-Origin": "*"})
 
-fails = []
-with sync_playwright() as p:
-    b = p.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None, args=["--no-sandbox"])
-    for hang in (False, True):
+if __name__ == "__main__":
+    fails = []
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None, args=["--no-sandbox"])
+        for hang in (False, True):
+            ctx = b.new_context(); pg = ctx.new_page(); pg.route("**/firebasejs/**", serve)
+            if hang: pg.add_init_script("window.__fbHang=true")
+            pg.goto(URL); pg.wait_for_function("window.archive && archive.mode==='fb'", timeout=5000)
+            pg.click("#sampleBtn"); pg.click("#compareBtn")
+            want = "תסונכרן" if hang else "נשמרה בארכיון"
+            pg.wait_for_selector(f"#savedNote:has-text('{want}')", timeout=10000)
+            writes = pg.evaluate("window.__fbWrites")
+            if not writes or not all(w.startswith("public_comparisons/") for w in writes): fails.append(f"hang={hang}: wrong write path {writes}")
+            if pg.inner_text("#archCount") != "1": fails.append(f"hang={hang}: archive list not updated")
+            pg.evaluate("document.querySelector('details[data-sec=archive]').open=true")
+            if "ארכיון משותף" not in pg.inner_text("#acct"): fails.append(f"hang={hang}: shared-archive label missing")
+            ctx.close()
+        # server never answers: after 10s the page explains and falls back to the browser
         ctx = b.new_context(); pg = ctx.new_page(); pg.route("**/firebasejs/**", serve)
-        if hang: pg.add_init_script("window.__fbHang=true")
-        pg.goto(URL); pg.wait_for_function("window.archive && archive.mode==='fb'", timeout=5000)
-        pg.click("#sampleBtn"); pg.click("#compareBtn")
-        want = "תסונכרן" if hang else "נשמרה בארכיון"
-        pg.wait_for_selector(f"#savedNote:has-text('{want}')", timeout=10000)
-        writes = pg.evaluate("window.__fbWrites")
-        if not writes or not all(w.startswith("public_comparisons/") for w in writes): fails.append(f"hang={hang}: wrong write path {writes}")
-        if pg.inner_text("#archCount") != "1": fails.append(f"hang={hang}: archive list not updated")
-        pg.evaluate("document.querySelector('details[data-sec=archive]').open=true")
-        if "ארכיון משותף" not in pg.inner_text("#acct"): fails.append(f"hang={hang}: shared-archive label missing")
+        pg.add_init_script("window.__fbNoServer=true"); pg.goto(URL)
+        pg.wait_for_function("archive.mode==='local'", timeout=15000)
+        if "אין חיבור לארכיון" not in pg.evaluate("document.getElementById('archNote').textContent"): fails.append("no-server: missing explanation")
         ctx.close()
-    # server never answers: after 10s the page explains and falls back to the browser
-    ctx = b.new_context(); pg = ctx.new_page(); pg.route("**/firebasejs/**", serve)
-    pg.add_init_script("window.__fbNoServer=true"); pg.goto(URL)
-    pg.wait_for_function("archive.mode==='local'", timeout=15000)
-    if "אין חיבור לארכיון" not in pg.evaluate("document.getElementById('archNote').textContent"): fails.append("no-server: missing explanation")
-    ctx.close()
-    b.close()
-print("FAILS:", fails if fails else "none")
-sys.exit(1 if fails else 0)
+        b.close()
+    print("FAILS:", fails if fails else "none")
+    sys.exit(1 if fails else 0)

@@ -33,6 +33,12 @@ GitHub Pages מוגש מהענף `gh-pages`. הקובץ `.github/workflows/pages
 כללי האבטחה ב-`firebase/firestore.rules` – יש להדביק אותם ב-Firebase Console ← Firestore ← Rules.
 ערכי `firebaseConfig` בקוד הם מזהים ציבוריים. בתוך Claude העמוד ממשיך להשתמש בארכיון של חשבון Claude.
 
+### בוט רעיונות
+
+כפתור עגול צף בפינה פותח חלון צ'ט לאיסוף הצעות לייעול. הבוט לא מנתח – הוא רק מאשר ושומר.
+הרעיונות נשמרים ב-Firestore באוסף `suggestions` (משותף לכולם), בתוך Claude – בארכיון של העמוד, ובלי חיבור – בדפדפן.
+כפתור "העתק" מעתיק את כל הרעיונות כרשימה ממוספרת.
+
 ### בדיקות
 
 ```bash
@@ -40,6 +46,7 @@ pip install playwright && playwright install chromium
 python3 song-compare/tests/run_tests.py
 python3 song-compare/tests/archive_fallback_test.py
 python3 song-compare/tests/firebase_mock_test.py
+python3 song-compare/tests/bot_test.py
 # או עם Chrome מקומי:
 CHROME_PATH=/usr/bin/google-chrome python3 song-compare/tests/run_tests.py
 ```

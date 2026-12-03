@@ -11,6 +11,13 @@ service cloud.firestore {
       allow read, delete: if true;
       allow create, update: if validComparison();
     }
+    // רעיונות מבוט הרעיונות: משותף לכולם
+    match /suggestions/{id} {
+      allow read, delete: if true;
+      allow create, update: if request.resource.data.kind == 'suggestion'
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1500;
+    }
     // ארכיון פרטי אחרי התחברות עם Google
     match /users/{uid}/comparisons/{id} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
