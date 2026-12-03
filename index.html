@@ -192,6 +192,12 @@
   #archive .abtns{display:flex;gap:6px}
   #archive .ascore{font-family:"Orbitron",sans-serif;font-weight:800;color:var(--accent)}
   #archSearch{width:min(320px,100%);padding:8px 12px}
+  .acct{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(5,6,26,.45)}
+  .acct .who{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:.9rem}
+  .acct .who b{color:var(--ink)}
+  .acct .btns{display:flex;flex-wrap:wrap;gap:6px}
+  .acct button.g{display:inline-flex;align-items:center;gap:8px;font-weight:700}
+  .acct button.g svg{width:18px;height:18px}
   .rhy{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .rg{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;border:1.5px solid var(--r);border-radius:10px;padding:2px 10px;font-size:.9rem;background:color-mix(in srgb,var(--r) 12%,transparent);box-shadow:0 0 10px color-mix(in srgb,var(--r) 35%,transparent)}
   .rg .rl{font-size:.7rem;font-weight:800;color:#05061a;background:var(--r);border-radius:4px;padding:0 5px;font-family:"Orbitron",sans-serif}
@@ -266,6 +272,7 @@
     <details class="sec" data-sec="archive">
       <summary><h2>ארכיון השוואות</h2><span class="cnt zero" id="archCount">0</span><span class="chev" aria-hidden="true"></span></summary>
       <div class="sec-body"><div class="card">
+        <div class="acct hidden" id="acct"></div>
         <input id="archSearch" type="search" placeholder="חיפוש לפי שם שיר או מילה" aria-label="חיפוש בארכיון">
         <p class="key" id="archNote" style="margin-top:8px">כל השוואה שמסתיימת נשמרת כאן אוטומטית.</p>
         <div id="archList"></div>
@@ -1338,6 +1345,81 @@ const firstLine=t=>{ const l=SongEngine.parseSong(t).lines[0]; const x=l? l.text
 function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||"[]"); }catch(e){ return []; } }
 function lsSave(items){ try{ localStorage.setItem(LS_KEY, JSON.stringify(items.slice(0,100))); return true; }catch(e){ return false; } }
 
+/* ---------- Firebase (רק באתר עצמאי, לא בתוך Claude) ---------- */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAKG8-7rH_R2Apg0-4YZX3IbmaBNK7TfXI",
+  authDomain: "endz-music-manager.firebaseapp.com",
+  projectId: "endz-music-manager",
+  storageBucket: "endz-music-manager.firebasestorage.app",
+  messagingSenderId: "383348399916",
+  appId: "1:383348399916:web:89b5a48a2bd48223db1689"
+};
+const FB_VER="10.12.2";
+let fb=null; // {auth, db, user, m:{...}}
+async function loadFirebase(){
+  const base=`https://www.gstatic.com/firebasejs/${FB_VER}/`;
+  const [app,auth,fs]=await Promise.all([import(base+"firebase-app.js"), import(base+"firebase-auth.js"), import(base+"firebase-firestore.js")]);
+  const a=app.initializeApp(FIREBASE_CONFIG);
+  return {auth:auth.getAuth(a), db:fs.getFirestore(a), A:auth, F:fs, user:null, unsub:null};
+}
+function fbColl(){ return fb.F.collection(fb.db,"users",fb.user.uid,"comparisons"); }
+const G_ICON=`<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
+function renderAcct(){
+  const el=$("acct"); if (!fb){ el.classList.add("hidden"); return; }
+  el.classList.remove("hidden");
+  if (fb.user){
+    const local=lsLoad().length;
+    el.innerHTML=`<span class="who">מחובר כ־<b dir="auto">${esc(fb.user.displayName||fb.user.email||"משתמש")}</b> · הארכיון נשמר בחשבון ומופיע בכל מכשיר</span>
+      <span class="btns">${local?`<button type="button" id="fbMigrate">העבר ${local} השוואות מהדפדפן לחשבון</button>`:""}<button type="button" id="fbOut">התנתק</button></span>`;
+  } else {
+    el.innerHTML=`<span class="who">כדי שהארכיון יופיע בכל מכשיר ודפדפן, התחברו עם חשבון Google.</span>
+      <span class="btns"><button type="button" class="g" id="fbIn">${G_ICON} התחבר עם Google</button></span>`;
+  }
+}
+async function fbSignIn(){
+  const p=new fb.A.GoogleAuthProvider();
+  try{ await fb.A.signInWithPopup(fb.auth,p); }
+  catch(e){
+    if (e && /popup-blocked|operation-not-supported|popup-closed-by-browser/.test(e.code||"")) await fb.A.signInWithRedirect(fb.auth,p);
+    else if (!(e && e.code==="auth/popup-closed-by-user")) $("archNote").textContent="ההתחברות לא הצליחה: "+(e && e.code || e);
+  }
+}
+async function fbMigrate(btn){
+  const items=lsLoad(); if (!items.length) return;
+  btn.disabled=true; btn.textContent="מעביר…";
+  try{
+    for (const x of items){ const {id,...doc}=x; await fb.F.setDoc(fb.F.doc(fbColl(), id||("cmp_"+Date.now().toString(36))), doc); }
+    lsSave([]); renderAcct();
+    $("archNote").textContent=`${items.length} השוואות הועברו לחשבון.`;
+  }catch(e){ btn.disabled=false; btn.textContent="נסה שוב להעביר"; $("archNote").textContent="ההעברה לא הושלמה: "+(e&&e.code||e); }
+}
+$("acct").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if (!b || !fb) return;
+  if (b.id==="fbIn") fbSignIn();
+  if (b.id==="fbOut") fb.A.signOut(fb.auth);
+  if (b.id==="fbMigrate") fbMigrate(b);
+});
+async function initFirebase(){
+  if (!FIREBASE_CONFIG.apiKey || window.claude) return;
+  try{ fb=await loadFirebase(); }
+  catch(e){ console.warn("firebase load failed",e); fb=null; return; }
+  try{ await fb.A.getRedirectResult(fb.auth); }catch(e){}
+  renderAcct();
+  fb.A.onAuthStateChanged(fb.auth, user=>{
+    if (fb.unsub){ fb.unsub(); fb.unsub=null; }
+    fb.user=user; renderAcct();
+    if (!user){ fallbackLocal("ההשוואות נשמרות בדפדפן הזה. התחברו כדי לשמור בחשבון."); return; }
+    archive.mode="fb"; archive.items=[];
+    $("archNote").textContent="טוען את הארכיון מהחשבון…";
+    const q=fb.F.query(fbColl(), fb.F.orderBy("createdAt","desc"), fb.F.limit(200));
+    fb.unsub=fb.F.onSnapshot(q, snap=>{
+      archive.items=snap.docs.map(d=>Object.assign({id:d.id}, d.data())).filter(x=>x && x.kind==="comparison");
+      $("archNote").textContent="כל השוואה שמסתיימת נשמרת אוטומטית בחשבון שלך.";
+      renderArchive();
+    }, err=>{ fallbackLocal("לא ניתן לגשת לארכיון בחשבון ("+(err&&err.code||"שגיאה")+"). ההשוואות נשמרות בדפדפן הזה."); });
+  });
+}
+
 async function initArchive(){
   try{
     if (window.claude && typeof window.claude.use==="function"){
@@ -1364,6 +1446,7 @@ async function initArchive(){
     }
   }catch(e){ console.warn(e); }
   fallbackLocal("ההשוואות נשמרות בדפדפן הזה בלבד.");
+  initFirebase();
 }
 function lsWorks(){ try{ localStorage.setItem("__t","1"); localStorage.removeItem("__t"); return true; }catch(e){ return false; } }
 function fallbackLocal(note){
@@ -1386,7 +1469,10 @@ async function saveToArchive(entry){
   const id = same ? same.id : ("cmp_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7));
   const doc=Object.assign({kind:"comparison", createdAt:Date.now()}, entry);
   try{
-    if (archive.mode==="db"){
+    if (archive.mode==="fb"){
+      try{ await fb.F.setDoc(fb.F.doc(fbColl(), id), doc); }
+      catch(e){ fallbackLocal("אין אפשרות לשמור בחשבון כרגע ("+(e&&e.code||"שגיאה")+"), ולכן ההשוואות נשמרות בדפדפן הזה."); return saveToArchive(entry); }
+    } else if (archive.mode==="db"){
       try{ await archive.coll.doc(id).set(doc); }
       catch(e){
         if (e && e.code==="quota_exceeded") throw e;
@@ -1408,7 +1494,8 @@ async function saveToArchive(entry){
 function setSaved(msg){ const el=$("savedNote"); if (el) el.textContent=msg; }
 async function deleteArchive(id){
   try{
-    if (archive.mode==="db") await archive.coll.doc(id).delete();
+    if (archive.mode==="fb") await fb.F.deleteDoc(fb.F.doc(fbColl(), id));
+    else if (archive.mode==="db") await archive.coll.doc(id).delete();
     else { archive.items=archive.items.filter(x=>x.id!==id); lsSave(archive.items); renderArchive(); }
   }catch(e){ $("archNote").textContent="המחיקה לא הצליחה. נסו שוב."; }
 }
