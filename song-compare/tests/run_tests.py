@@ -125,6 +125,7 @@ with sync_playwright() as p:
     import os
     b = p.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None, args=["--no-sandbox"])
     pg = b.new_page()
+    pg.route("**/firebasejs/**", lambda r: r.abort())  # never touch the live Firebase archive
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.goto(PAGE)

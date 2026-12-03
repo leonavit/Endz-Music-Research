@@ -24,11 +24,14 @@ GitHub Pages מוגש מהענף `gh-pages`. הקובץ `.github/workflows/pages
 
 ב-GitHub Pages הכלי פועל עם המנוע המקומי והארכיון נשמר בדפדפן. ההעמקה בעזרת Claude והארכיון המשותף פועלים רק בגרסת הארטיפקט.
 
-### ארכיון בחשבון (Firebase)
+### ארכיון ב-Firebase
 
-באתר ב-GitHub Pages אפשר להתחבר עם Google, והארכיון נשמר ב-Firestore (פרויקט `endz-music-manager`) תחת `users/{uid}/comparisons`.
-כללי האבטחה נמצאים ב-`firebase/firestore.rules`: כל משתמש קורא וכותב רק את ההשוואות שלו. יש להדביק אותם ב-Firebase Console ← Firestore ← Rules.
-ערכי `firebaseConfig` בקוד הם מזהים ציבוריים; ההגנה על הנתונים היא כללי האבטחה. בתוך Claude העמוד ממשיך להשתמש בארכיון של חשבון Claude.
+באתר ב-GitHub Pages הארכיון נשמר ב-Firestore (פרויקט `endz-music-manager`):
+- **בלי התחברות – ארכיון משותף** (`public_comparisons`): כל מבקר רואה, מוסיף ומוחק. מתאים לסביבת בדיקות.
+- **עם התחברות Google – ארכיון פרטי** (`users/{uid}/comparisons`): כל משתמש רואה רק את שלו.
+
+כללי האבטחה ב-`firebase/firestore.rules` – יש להדביק אותם ב-Firebase Console ← Firestore ← Rules.
+ערכי `firebaseConfig` בקוד הם מזהים ציבוריים. בתוך Claude העמוד ממשיך להשתמש בארכיון של חשבון Claude.
 
 ### בדיקות
 
@@ -36,6 +39,7 @@ GitHub Pages מוגש מהענף `gh-pages`. הקובץ `.github/workflows/pages
 pip install playwright && playwright install chromium
 python3 song-compare/tests/run_tests.py
 python3 song-compare/tests/archive_fallback_test.py
+python3 song-compare/tests/firebase_mock_test.py
 # או עם Chrome מקומי:
 CHROME_PATH=/usr/bin/google-chrome python3 song-compare/tests/run_tests.py
 ```

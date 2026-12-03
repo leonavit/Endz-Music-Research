@@ -1,15 +1,21 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // כל משתמש קורא וכותב רק את ההשוואות שלו
-    match /users/{uid}/comparisons/{id} {
-      allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.kind == 'comparison'
+    function validComparison() {
+      return request.resource.data.kind == 'comparison'
         && request.resource.data.songA is string && request.resource.data.songA.size() < 60000
         && request.resource.data.songB is string && request.resource.data.songB.size() < 60000;
     }
-    // כל השאר חסום
+    // ארכיון משותף לסביבת הבדיקות: כל מבקר קורא, כותב ומוחק, בלי התחברות
+    match /public_comparisons/{id} {
+      allow read, delete: if true;
+      allow create, update: if validComparison();
+    }
+    // ארכיון פרטי אחרי התחברות עם Google
+    match /users/{uid}/comparisons/{id} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid && validComparison();
+    }
     match /{document=**} {
       allow read, write: if false;
     }
