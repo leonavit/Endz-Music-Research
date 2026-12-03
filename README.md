@@ -24,6 +24,12 @@ GitHub Pages מוגש מהענף `gh-pages`. הקובץ `.github/workflows/pages
 
 ב-GitHub Pages הכלי פועל עם המנוע המקומי והארכיון נשמר בדפדפן. ההעמקה בעזרת Claude והארכיון המשותף פועלים רק בגרסת הארטיפקט.
 
+### ארכיון בחשבון (Firebase)
+
+באתר ב-GitHub Pages אפשר להתחבר עם Google, והארכיון נשמר ב-Firestore (פרויקט `endz-music-manager`) תחת `users/{uid}/comparisons`.
+כללי האבטחה נמצאים ב-`firebase/firestore.rules`: כל משתמש קורא וכותב רק את ההשוואות שלו. יש להדביק אותם ב-Firebase Console ← Firestore ← Rules.
+ערכי `firebaseConfig` בקוד הם מזהים ציבוריים; ההגנה על הנתונים היא כללי האבטחה. בתוך Claude העמוד ממשיך להשתמש בארכיון של חשבון Claude.
+
 ### בדיקות
 
 ```bash

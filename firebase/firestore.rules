@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // כל משתמש קורא וכותב רק את ההשוואות שלו
+    match /users/{uid}/comparisons/{id} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.kind == 'comparison'
+        && request.resource.data.songA is string && request.resource.data.songA.size() < 60000
+        && request.resource.data.songB is string && request.resource.data.songB.size() < 60000;
+    }
+    // כל השאר חסום
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
