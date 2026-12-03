@@ -321,6 +321,10 @@ with sync_playwright() as p:
     # toolbar inserts a tag at the start of the caret line
     pg.fill("#songA", "שורה אחת\nשורה שתיים")
     pg.evaluate("()=>{const t=document.getElementById('songA'); t.focus(); t.setSelectionRange(12,12);}")
+    if pg.is_visible("#tagbarA"): fails.append("manual tag bar should be hidden by default")
+    pg.click(".tagtoggle[data-bar=tagbarA]")
+    if not pg.is_visible("#tagbarA") or pg.get_attribute(".tagtoggle[data-bar=tagbarA]","aria-expanded")!="true": fails.append("tag toggle did not open the bar")
+    pg.evaluate("()=>{const t=document.getElementById('songA'); t.focus(); t.setSelectionRange(12,12);}")
     pg.click(".tagbar[data-for=songA] button[data-tag='פזמון']")
     v = pg.input_value("#songA")
     results["tag_insert"]=v
