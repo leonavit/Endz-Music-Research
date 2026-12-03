@@ -128,11 +128,28 @@ with sync_playwright() as p:
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.goto(PAGE)
+    # sections closed by default, toggle opens, open state kept across comparisons
+    pg.click("#sampleBtn")
+    cnt = pg.evaluate("[getComputedStyle(document.querySelector('#countA .cw')).color, !!document.querySelector('#countA .cl')]")
+    results["counter_colors"]=cnt
+    if cnt[0] != "rgb(103, 232, 249)" or not cnt[1]: fails.append(f"counter colors wrong {cnt}")
+    pg.click("#compareBtn"); pg.wait_for_selector("#scoreCard")
+    st = pg.evaluate("[...document.querySelectorAll('details.sec')].map(d=>[d.dataset.sec,d.open])")
+    results["sections_default"]=st
+    if len(st)!=6 or any(o for _,o in st): fails.append(f"sections not closed by default {st}")
+    if pg.is_visible("#sharedTable"): fails.append("shared table visible while closed")
+    pg.click("details[data-sec=writer] > summary")
+    if not pg.is_visible("#writer"): fails.append("toggle did not open writer")
+    pg.click("#compareBtn"); pg.wait_for_selector("#savedNote")
+    st2 = dict(pg.evaluate("[...document.querySelectorAll('details.sec')].map(d=>[d.dataset.sec,d.open])"))
+    if not st2.get("writer") or st2.get("shared"): fails.append(f"open state not kept {st2}")
+    pg.evaluate("localStorage.clear()"); pg.reload()
+    OPENALL = lambda: pg.evaluate("document.querySelectorAll('details.sec').forEach(d=>d.open=true)")
     for name, a, bb in CASES:
         pg.fill("#songA", a); pg.fill("#songB", bb)
         ca = pg.inner_text("#countA"); cb = pg.inner_text("#countB")
         pg.click("#compareBtn")
-        pg.wait_for_selector("#scoreCard, #errorBox", timeout=5000)
+        pg.wait_for_selector("#scoreCard, #errorBox", timeout=5000); OPENALL()
         if pg.query_selector("#errorBox"):
             fails.append(f"{name}: error box shown"); continue
         pct = pg.inner_text("#pct").strip()
@@ -175,13 +192,13 @@ with sync_playwright() as p:
     pg.wait_for_selector("#errorBox"); txt = pg.inner_text("#errorBox")
     if "0%" in txt.replace("זו לא תוצאה של 0% דמיון", ""): fails.append("error shows 0%")
     pg.evaluate("window.__forceEngineError = false")
-    pg.click("#retryBtn"); pg.wait_for_selector("#scoreCard", timeout=5000)
+    pg.click("#retryBtn"); pg.wait_for_selector("#scoreCard", timeout=5000); OPENALL()
     results["retry"] = pg.inner_text("#pct")
 
     # highlighting + archive
     pg.evaluate("localStorage.clear()"); pg.reload()
     pg.fill("#songA", HE_WAIT); pg.fill("#songB", HE_WAIT2); pg.click("#compareBtn")
-    pg.wait_for_selector("#savedNote:has-text('נשמרה')", timeout=5000)
+    pg.wait_for_selector("#savedNote:has-text('נשמרה')", timeout=5000); OPENALL()
     hl = pg.evaluate("""()=>({c:document.querySelectorAll('#svA .w.c').length,
       rh:document.querySelectorAll('.sv .w.rh').length, sh:document.querySelectorAll('.sv .w.sh').length,
       rp:document.querySelectorAll('.sv .w.rp').length, lg:document.querySelectorAll('#legend .lg').length,
@@ -192,7 +209,7 @@ with sync_playwright() as p:
     pg.uncheck("#layers input[data-layer=themes]")
     if pg.evaluate("document.getElementById('svA').classList.contains('on-themes')"): fails.append("toggle failed")
     pg.fill("#songA", MIXED); pg.fill("#songB", HE_PARTY); pg.click("#compareBtn")
-    pg.wait_for_selector("#savedNote:has-text('נשמרה')", timeout=5000)
+    pg.wait_for_selector("#savedNote:has-text('נשמרה')", timeout=5000); OPENALL()
     n = pg.eval_on_selector_all("#archList .arow", "r=>r.length")
     results["archive_count"]=n
     if n!=2: fails.append(f"archive count {n}")
@@ -206,10 +223,10 @@ with sync_playwright() as p:
     ends = {l.strip().split()[-1].strip(",.!?") for l in alltext.split("\n") if l.strip()}
     bad=[w for w in words if w.strip(",.!?") not in ends]
     if bad: fails.append(f"rhyme words not line endings: {bad}")
-    pg.reload(); pg.wait_for_selector("#archList .arow")
+    pg.reload(); pg.wait_for_selector("#archList .arow", state="attached"); OPENALL()
     if pg.eval_on_selector_all("#archList .arow", "r=>r.length")!=2: fails.append("archive not persisted")
     pg.click("#archList .arow:nth-child(2) button[data-act=open]")
-    pg.wait_for_selector("#scoreCard")
+    pg.wait_for_selector("#scoreCard"); OPENALL()
     if pg.input_value("#songA")!=HE_WAIT: fails.append("open from archive did not restore")
     results["reopened"]=pg.inner_text("#pct")
     pg.fill("#archSearch","DJ")
@@ -223,7 +240,7 @@ with sync_playwright() as p:
     # song names
     pg.fill("#nameA", "אור במסדרון"); pg.fill("#nameB", "Table <for> Two")
     pg.fill("#songA", HE_WAIT); pg.fill("#songB", EN_TABLE); pg.click("#compareBtn")
-    pg.wait_for_selector("#savedNote:has-text('נשמרה')", timeout=5000)
+    pg.wait_for_selector("#savedNote:has-text('נשמרה')", timeout=5000); OPENALL()
     th = pg.eval_on_selector_all("#sharedTable th", "t=>t.map(x=>x.textContent)")
     sv = pg.inner_text("#songsView")
     arch = pg.inner_text("#archList")
@@ -235,12 +252,12 @@ with sync_playwright() as p:
     if pg.eval_on_selector_all("#archList .arow", "r=>r.length") != 1: fails.append("archive search by name failed")
     pg.fill("#archSearch", "")
     pg.fill("#nameA", ""); pg.fill("#nameB", "")
-    pg.click("#archList .arow:nth-child(1) button[data-act=open]"); pg.wait_for_selector("#scoreCard")
+    pg.click("#archList .arow:nth-child(1) button[data-act=open]"); pg.wait_for_selector("#scoreCard"); OPENALL()
     if pg.input_value("#nameB") != "Table <for> Two": fails.append("name not restored from archive")
     pg.fill("#nameA", ""); pg.fill("#nameB", "")
 
     pg.fill("#songA", HE_WAIT); pg.fill("#songB", EN_TABLE); pg.click("#compareBtn")
-    pg.wait_for_selector("#scoreCard")
+    pg.wait_for_selector("#scoreCard"); OPENALL()
     pg.set_viewport_size({"width": 1200, "height": 1800})
     pg.screenshot(path=str(pathlib.Path(__file__).resolve().parent / "he_en.png"), full_page=True)
     if errors: fails.append(f"page errors: {errors}")

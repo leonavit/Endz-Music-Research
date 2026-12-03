@@ -59,6 +59,27 @@
   ::placeholder{color:rgba(163,168,214,.6)}
   .counts{color:var(--muted);font-size:.9rem;margin-top:8px;font-variant-numeric:tabular-nums}
   .counts.err{color:var(--err)}
+  .counts .cw{color:var(--a);font-weight:500}
+  .counts .cl{font-weight:500;background:linear-gradient(90deg,var(--b),var(--accent-2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .counts b{font-weight:800;font-variant-numeric:tabular-nums}
+
+  /* מקטעים מתקפלים */
+  details.sec{margin-top:16px}
+  details.sec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 18px;
+    background:var(--card);border:1px solid var(--line);border-radius:16px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    transition:border-color .2s, box-shadow .2s}
+  details.sec>summary::-webkit-details-marker{display:none}
+  details.sec>summary:hover{border-color:var(--accent);box-shadow:var(--glow)}
+  details.sec>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  details.sec>summary h2{margin:0;flex:1}
+  details.sec .cnt{font-family:"Rubik",sans-serif;font-weight:800;font-variant-numeric:tabular-nums;font-size:.85rem;color:#05061a;background:var(--a);border-radius:999px;padding:1px 10px;box-shadow:0 0 12px rgba(103,232,249,.45)}
+  details.sec .cnt.zero{background:rgba(150,160,255,.2);color:var(--muted);box-shadow:none}
+  details.sec .chev{flex:none;width:11px;height:11px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-3px) rotate(45deg);transition:transform .25s;margin-inline:4px}
+  details.sec[open]>summary .chev{transform:translateY(3px) rotate(-135deg);border-color:var(--accent)}
+  details.sec[open]>summary{border-color:rgba(103,232,249,.45)}
+  details.sec .sec-body{padding:14px 2px 4px}
+  @media (prefers-reduced-motion:no-preference){ details.sec[open] .sec-body{animation:secin .25s ease-out} }
+  @keyframes secin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 
   .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:20px 0}
   button{font:inherit;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:var(--ink);padding:8px 16px;cursor:pointer;transition:border-color .2s, box-shadow .2s, transform .1s}
@@ -215,14 +236,16 @@
 
   <section id="results" aria-live="polite"></section>
 
-  <section id="archive" class="card" style="margin-top:32px">
-    <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
-      <h2 style="margin:0">ארכיון השוואות</h2>
-      <input id="archSearch" type="search" placeholder="חיפוש לפי שם שיר או מילה" aria-label="חיפוש בארכיון">
-    </div>
-    <p class="key" id="archNote" style="margin-top:6px">כל השוואה שמסתיימת נשמרת כאן אוטומטית.</p>
-    <div id="archList"></div>
-    <div id="rhymeBank" class="hidden"></div>
+  <section id="archive" style="margin-top:32px">
+    <details class="sec" data-sec="archive">
+      <summary><h2>ארכיון השוואות</h2><span class="cnt zero" id="archCount">0</span><span class="chev" aria-hidden="true"></span></summary>
+      <div class="sec-body"><div class="card">
+        <input id="archSearch" type="search" placeholder="חיפוש לפי שם שיר או מילה" aria-label="חיפוש בארכיון">
+        <p class="key" id="archNote" style="margin-top:8px">כל השוואה שמסתיימת נשמרת כאן אוטומטית.</p>
+        <div id="archList"></div>
+        <div id="rhymeBank" class="hidden"></div>
+      </div></div>
+    </details>
   </section>
 </main>
 
@@ -850,7 +873,7 @@ const refOf = l => `בית ${l.stanza+1}, שורה ${l.lineInStanza}`;
 
 function updateCount(side){
   const t=$("song"+side).value, c=SongEngine.counts(t), el=$("count"+side);
-  el.textContent = `${c.words} מילים · ${c.lines} שורות` + (c.stanzas>1? ` · ${c.stanzas} בתים`:"");
+  el.innerHTML = `<span class="cw"><b>${c.words}</b> מילים</span> · <span class="cl"><b>${c.lines}</b> שורות</span>` + (c.stanzas>1? ` · ${c.stanzas} בתים`:"");
   el.classList.remove("err");
 }
 ["A","B"].forEach(s=>{ $("song"+s).addEventListener("input",()=>updateCount(s)); updateCount(s); });
@@ -872,6 +895,11 @@ function pills(interp,ctx){
   return (interp?`<span class="pill interp" title="קריאה אפשרית של השורה, לא אמירה מפורשת">פרשנות אפשרית</span>`:"")+
          (ctx?`<span class="pill ctx" title="זוהה בקריאה לפי הקשר">קריאת הקשר</span>`:"");
 }
+
+const openState={};
+const S=(key,title,count)=>`<details class="sec" data-sec="${key}"${openState[key]?" open":""}><summary><h2>${title}</h2>${count==null?"":`<span class="cnt${count?"":" zero"}">${count}</span>`}<span class="chev" aria-hidden="true"></span></summary><div class="sec-body">`;
+const E=`</div></details>`;
+document.addEventListener("toggle", e=>{ const d=e.target; if (d && d.matches && d.matches("details.sec")) openState[d.dataset.sec]=d.open; }, true);
 
 function render(res, deepNote){
   const C=SongEngine.CONCEPTS;
@@ -898,14 +926,14 @@ function render(res, deepNote){
   for (const r of (res.ctxShared||[])) rows.push({label:r.label, kind:"קריאת הקשר", a:r.a, b:r.b, why:r.why, interp:r.interp, ctx:true});
 
   if (rows.length){
-    h+=`<h2>מה משותף לשני השירים</h2><table id="sharedTable"><thead><tr><th>מוטיב משותף</th><th dir="auto">${esc(songName("A"))}</th><th dir="auto">${esc(songName("B"))}</th><th>הקשר ביניהן</th></tr></thead><tbody>`;
+    h+=S("shared","מה משותף לשני השירים",rows.length)+`<table id="sharedTable"><thead><tr><th>מוטיב משותף</th><th dir="auto">${esc(songName("A"))}</th><th dir="auto">${esc(songName("B"))}</th><th>הקשר ביניהן</th></tr></thead><tbody>`;
     for (const r of rows){
       h+=`<tr><td><strong>${esc(r.label)}</strong><div class="kind">${esc(r.kind)}</div>${pills(r.interp,r.ctx)}</td>
         <td>${quoteHtml("A",r.a)}</td><td>${quoteHtml("B",r.b)}</td><td>${esc(r.why)}</td></tr>`;
     }
     h+=`</tbody></table>`;
   } else {
-    h+=`<h2>מה משותף לשני השירים</h2><div class="notice" id="noShared">לא נמצא מוטיב משותף שיש לו ראיה בשני השירים. כך נראים הנושאים של כל שיר והפער ביניהם:</div>`;
+    h+=S("shared","מה משותף לשני השירים",0)+`<div class="notice" id="noShared">לא נמצא מוטיב משותף שיש לו ראיה בשני השירים. כך נראים הנושאים של כל שיר והפער ביניהם:</div>`;
     h+=`<div class="two">`;
     for (const side of ["A","B"]){
       const an=res[side];
@@ -917,10 +945,12 @@ function render(res, deepNote){
     if (ta && tb) h+=`<p id="diffLine">ההבדל המרכזי: ${esc(songName("A"))} סובב סביב „${esc(C[ta].label)}”, ו${esc(songName("B"))} סביב „${esc(C[tb].label)}”.</p>`;
   }
 
-  h+=`<div id="songsHost">${songsView(res)}</div>`;
+  h+=E;
+  const rhymeN=res.marks.rhymeGroups.length;
+  h+=S("songs","השירים עם סימונים",rhymeN? `${rhymeN} חרוזים` : null)+`<div id="songsHost">${songsView(res)}</div>`+E;
 
   // --- ייחודי לכל שיר ---
-  h+=`<h2>מה ייחודי לכל שיר</h2><div class="two">`;
+  h+=S("unique","מה ייחודי לכל שיר",Math.min(4,res.uniqA.length)+Math.min(4,res.uniqB.length))+`<div class="two">`;
   for (const [side,uniq] of [["A",res.uniqA],["B",res.uniqB]]){
     const an=res[side];
     const items=uniq.slice(0,4);
@@ -930,19 +960,21 @@ function render(res, deepNote){
       return `<li><strong>${esc(C[id].label)}</strong> <span class="kind">${C[id].type==="motif"?"דימוי":"נושא"} · ${d.stanzasWith} מתוך ${an.stanzaCount} בתים${d.chorus?" · חוזר בפזמון":""}</span>${pills(d.interp)}${quoteHtml(side,e.line)}</li>`; }).join("")}</ul>`;
     h+=`</div>`;
   }
-  h+=`</div>`;
+  h+=`</div>`+E;
 
   // --- הצעות ---
   const sugg = res.suggestionsFinal;
-  h+=`<h2>הצעות לחידוד</h2>`;
+  h+=S("sugg","הצעות לחידוד",sugg.length);
   if (sugg.length){
     h+=`<ol class="sugg" id="suggestions">${sugg.map(s=>`<li><strong>${esc(songName(s.song))} · ${esc(s.title)}</strong>${s.ctx?pills(false,true):""}
       <div style="margin:4px 0">${quoteHtml(s.song,s.line)}</div>
       <div><b>מה לשנות:</b> ${esc(s.change)}</div><div><b>מה זה ישיג:</b> ${esc(s.effect)}</div></li>`).join("")}</ol>`;
   } else h+=`<p class="kind">לא נמצאה נקודה ספציפית לשיפור.</p>`;
+  h+=E;
 
   // --- המלצות לכותב ---
-  h+=`<h2>המלצות לכותב</h2><p class="key">ניתוח המלאכה של כל שיר לבד: חריזה, אורך שורות, תמונות מול הצהרות, ושורה חוזרת. כל המלצה מצביעה על שורה מסוימת.</p><div class="two" id="writer">`;
+  const tipsN=["A","B"].reduce((a,k)=>a+((res.writer&&res.writer[k]&&res.writer[k].tips.length)||0),0);
+  h+=S("writer","המלצות לכותב",tipsN)+`<p class="key">ניתוח המלאכה של כל שיר לבד: חריזה, אורך שורות, תמונות מול הצהרות, ושורה חוזרת. כל המלצה מצביעה על שורה מסוימת.</p><div class="two" id="writer">`;
   for (const side of ["A","B"]){
     const w=res.writer && res.writer[side];
     h+=`<div class="card"><h3><span class="tag tag${side}">${side==="A"?"א":"ב"}</span><span dir="auto">${esc(songName(side))}</span></h3>`;
@@ -960,7 +992,7 @@ function render(res, deepNote){
     } else h+=`<p class="kind">לפי המדדים האלה השיר מאוזן. אפשר להתמקד בהצעות לחידוד שלמעלה.</p>`;
     h+=`</div>`;
   }
-  h+=`</div>`;
+  h+=`</div>`+E;
 
   $("results").innerHTML=h;
   const arc=document.querySelector(".ring .arc");
@@ -1003,8 +1035,7 @@ function songsView(res){
     return h;
   };
   const g=res.marks.rhymeGroups, cross=g.filter(x=>x.sides.size===2).length;
-  return `<h2>השירים עם סימונים</h2>
-  <div class="chips" id="layers">
+  return `<div class="chips" id="layers">
     <label class="chip"><input type="checkbox" data-layer="themes" checked> נושאים ומוטיבים</label>
     <label class="chip"><input type="checkbox" data-layer="rhyme" checked> חרוזים</label>
     <label class="chip"><input type="checkbox" data-layer="words" checked> מילים זהות</label>
@@ -1188,6 +1219,7 @@ function renderRhymeBank(items){
 function renderArchive(){
   const q=SongEngine.normLine($("archSearch").value||"");
   const items=archive.items.filter(x=>!q || SongEngine.normLine([x.nameA,x.nameB,x.songA,x.songB].map(v=>String(v||"")).join(" ")).includes(q));
+  const ac=$("archCount"); ac.textContent=archive.items.length; ac.classList.toggle("zero",!archive.items.length);
   renderRhymeBank(items);
   if (!archive.items.length){ $("archList").innerHTML=`<p class="kind">עוד אין השוואות שמורות.</p>`; return; }
   if (!items.length){ $("archList").innerHTML=`<p class="kind">אין השוואות שתואמות לחיפוש.</p>`; return; }
