@@ -195,6 +195,33 @@ with sync_playwright() as p:
     pg.click("#retryBtn"); pg.wait_for_selector("#scoreCard", timeout=5000); OPENALL()
     results["retry"] = pg.inner_text("#pct")
 
+    # song sections (intro/verse/pre-chorus/chorus/bridge/outro)
+    cases = {"[פזמון]":"chorus","[Chorus: Someone]":"chorus","(גשר)":"bridge","Verse 2:":"verse","[Pre-Chorus]":"pre",
+             "[קדם פזמון]":"pre","פתיחה":"intro","[Outro]":"outro","בית":"verse","[Hook]":"chorus","סיום:":"outro",
+             "ביתי שלי":None,"the chorus line goes here":None,"I built a bridge":None,"[גשר 2]":"bridge"}
+    got = pg.evaluate("c=>Object.fromEntries(Object.keys(c).map(k=>[k,(SongEngine.sectionTag(k)||{}).type||null]))", cases)
+    bad = {k:(v,got[k]) for k,v in cases.items() if got[k]!=v}
+    if bad: fails.append(f"section tag parsing: {bad}")
+    TAGGED = "[פתיחה]\nשקט בחדר\n\n[בית]\nאני הולך לאט\nבדרך שלי\n[קדם פזמון]\nועוד רגע\nזה מגיע\n[פזמון]\nתחזרי אליי\nתחזרי אליי\n\n[גשר]\nאולי מחר\n\n[סיום]\nשקט בחדר"
+    pg.fill("#songA", TAGGED); pg.fill("#songB", EN_TABLE)
+    if "6 תגיות" not in pg.inner_text("#countA") or "9 שורות" not in pg.inner_text("#countA"): fails.append(f"tag lines counted as lyrics: {pg.inner_text('#countA')}")
+    pg.click("#compareBtn"); pg.wait_for_selector("#scoreCard"); OPENALL()
+    flowA = pg.eval_on_selector_all("#svA .flow .secl", "x=>x.map(e=>e.textContent)")
+    flowB = pg.eval_on_selector_all("#svB .flow .secl", "x=>x.map(e=>e.textContent)")
+    results["sections"]={"A":flowA,"B":flowB}
+    if flowA != ["פתיחה","בית 1","קדם פזמון","פזמון","גשר","סיום"]: fails.append(f"section flow A wrong {flowA}")
+    if "פזמון" not in flowB: fails.append(f"auto chorus not detected in B {flowB}")
+    if not pg.eval_on_selector_all("#svB .secl small", "x=>x.length"): fails.append("auto-detected mark missing")
+    refs = pg.eval_on_selector_all("[data-song=A] + .ref", "x=>x.map(e=>e.textContent)")
+    if refs and not any(r.split(",")[0] in ("פתיחה","בית 1","קדם פזמון","פזמון","גשר","סיום") for r in refs): fails.append(f"refs not using section labels {refs}")
+    # toolbar inserts a tag at the start of the caret line
+    pg.fill("#songA", "שורה אחת\nשורה שתיים")
+    pg.evaluate("()=>{const t=document.getElementById('songA'); t.focus(); t.setSelectionRange(12,12);}")
+    pg.click(".tagbar[data-for=songA] button[data-tag='פזמון']")
+    v = pg.input_value("#songA")
+    results["tag_insert"]=v
+    if v != "שורה אחת\n\n[פזמון]\nשורה שתיים": fails.append(f"tag insert wrong: {v!r}")
+
     # highlighting + archive
     pg.evaluate("localStorage.clear()"); pg.reload()
     pg.fill("#songA", HE_WAIT); pg.fill("#songB", HE_WAIT2); pg.click("#compareBtn")
