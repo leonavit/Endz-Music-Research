@@ -1343,37 +1343,63 @@ async function initArchive(){
     if (window.claude && typeof window.claude.use==="function"){
       const [db,user]=await Promise.all([window.claude.use("db"), window.claude.use("user")]);
       const uid = user ? await user.id() : null;
-      if (db && uid){
+      let canWrite = null;
+      try{ canWrite = user && user.can ? await user.can("data.write") : null; }catch(e){ canWrite=null; }
+      if (db && uid && canWrite!==false){
         archive.mode="db"; archive.db=db; archive.coll=db.collection("data/users/"+uid);
         const t=setTimeout(()=>{ $("archNote").textContent="הארכיון עדיין לא נטען. ההשוואות החדשות יישמרו כשהחיבור יחזור."; },10000);
+        let first=true;
+        await new Promise(resolve=>{
         archive.coll.orderBy("createdAt","desc").limit(200).onSnapshot(snap=>{
           if (!snap.metadata.fromCache) clearTimeout(t);
           archive.items=snap.docs.map(d=>Object.assign({id:d.id}, d.data())).filter(x=>x && x.kind==="comparison");
           $("archNote").textContent="כל השוואה שמסתיימת נשמרת כאן אוטומטית, באופן פרטי לחשבון שלך.";
           renderArchive();
-        }, err=>{ clearTimeout(t); fallbackLocal("לא ניתן לגשת לארכיון המקוון ("+(err&&err.code||"שגיאה")+"). ההשוואות נשמרות בדפדפן הזה בלבד."); });
+          if (first){ first=false; resolve(); }
+        }, err=>{ clearTimeout(t); fallbackLocal("לא ניתן לגשת לארכיון המקוון ("+(err&&err.code||"שגיאה")+"). ההשוואות נשמרות בדפדפן הזה."); if (first){ first=false; resolve(); } });
+        setTimeout(()=>{ if (first){ first=false; resolve(); } }, 10000);
+        });
         return;
       }
     }
   }catch(e){ console.warn(e); }
   fallbackLocal("ההשוואות נשמרות בדפדפן הזה בלבד.");
 }
+function lsWorks(){ try{ localStorage.setItem("__t","1"); localStorage.removeItem("__t"); return true; }catch(e){ return false; } }
 function fallbackLocal(note){
-  archive.mode="local"; archive.items=lsLoad(); $("archNote").textContent=note; renderArchive();
+  const keep=archive.items.filter(x=>x && x.kind==="comparison");
+  if (lsWorks()){
+    archive.mode="local";
+    const stored=lsLoad(); const ids=new Set(stored.map(x=>x.id));
+    archive.items=[...keep.filter(x=>!ids.has(x.id)), ...stored];
+    lsSave(archive.items);
+    $("archNote").textContent=note;
+  } else {
+    archive.mode="memory"; archive.items=keep;
+    $("archNote").textContent="הדפדפן הזה חוסם שמירה (למשל גלישה פרטית או דפדפן בתוך אפליקציה). ההשוואות נשמרות רק עד שסוגרים את הלשונית.";
+  }
+  renderArchive();
 }
 async function saveToArchive(entry){
+  await archiveReady;
   const same=archive.items.find(x=>x.songA===entry.songA && x.songB===entry.songB && (x.nameA||"")===entry.nameA && (x.nameB||"")===entry.nameB);
   const id = same ? same.id : ("cmp_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7));
   const doc=Object.assign({kind:"comparison", createdAt:Date.now()}, entry);
   try{
     if (archive.mode==="db"){
-      await archive.coll.doc(id).set(doc);
+      try{ await archive.coll.doc(id).set(doc); }
+      catch(e){
+        if (e && e.code==="quota_exceeded") throw e;
+        // אין הרשאת כתיבה או שהחיבור נפל: עוברים לשמירה בדפדפן ולא מאבדים את ההשוואה
+        fallbackLocal("אין אפשרות לשמור בחשבון כרגע, ולכן ההשוואות נשמרות בדפדפן הזה.");
+        return saveToArchive(entry);
+      }
     } else {
       archive.items=[Object.assign({id},doc), ...archive.items.filter(x=>x.id!==id)];
-      if (!lsSave(archive.items)) throw new Error("האחסון בדפדפן אינו זמין");
+      if (archive.mode!=="memory" && !lsSave(archive.items)) fallbackLocal("");
       renderArchive();
     }
-    setSaved(same? "ההשוואה עודכנה בארכיון." : "ההשוואה נשמרה בארכיון.");
+    setSaved((same? "ההשוואה עודכנה בארכיון." : "ההשוואה נשמרה בארכיון.") + (archive.mode==="memory" ? " (עד סגירת הלשונית – הדפדפן חוסם שמירה קבועה)" : ""));
   }catch(e){
     console.warn(e);
     setSaved(e && e.code==="quota_exceeded" ? "הארכיון מלא. מחקו השוואות ישנות כדי לשמור חדשות." : "לא הצלחתי לשמור את ההשוואה בארכיון. התוצאה עצמה תקינה.");
@@ -1512,7 +1538,7 @@ async function run(){
     explanation: res.explanationFinal, deep: deepData});
 }
 $("compareBtn").addEventListener("click", run);
-initArchive();
+const archiveReady = initArchive();
 
 /* ---------- שדה כוכבים ---------- */
 {

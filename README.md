@@ -29,6 +29,7 @@ GitHub Pages מוגש מהענף `gh-pages`. הקובץ `.github/workflows/pages
 ```bash
 pip install playwright && playwright install chromium
 python3 song-compare/tests/run_tests.py
+python3 song-compare/tests/archive_fallback_test.py
 # או עם Chrome מקומי:
 CHROME_PATH=/usr/bin/google-chrome python3 song-compare/tests/run_tests.py
 ```
