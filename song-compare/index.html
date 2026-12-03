@@ -1413,11 +1413,18 @@ async function initFirebase(){
     archive.mode="fb"; archive.items=[];
     $("archNote").textContent= user ? "טוען את הארכיון מהחשבון…" : "טוען את הארכיון המשותף…";
     const q=fb.F.query(fbColl(), fb.F.orderBy("createdAt","desc"), fb.F.limit(200));
+    let got=false;
+    const tmo=setTimeout(()=>{ if (got) return;
+      if (fb.unsub){ fb.unsub(); fb.unsub=null; }
+      fallbackLocal("אין חיבור לארכיון ב-Firebase (בדקו שמסד Firestore נוצר ושהכללים פורסמו). בינתיים ההשוואות נשמרות בדפדפן הזה.");
+    }, 10000);
     fb.unsub=fb.F.onSnapshot(q, snap=>{
+      if (snap.metadata && snap.metadata.fromCache && !got && !snap.docs.length) return; // מחכים לתשובה מהשרת
+      got=true; clearTimeout(tmo);
       archive.items=snap.docs.map(d=>Object.assign({id:d.id}, d.data())).filter(x=>x && x.kind==="comparison");
       $("archNote").textContent= fb.user ? "כל השוואה שמסתיימת נשמרת אוטומטית בחשבון שלך." : "כל השוואה שמסתיימת נשמרת אוטומטית בארכיון המשותף, מכל מכשיר ודפדפן.";
       renderArchive();
-    }, err=>{ fallbackLocal("לא ניתן לגשת לארכיון ב-Firebase ("+(err&&err.code||"שגיאה")+"). ההשוואות נשמרות בדפדפן הזה."); });
+    }, err=>{ got=true; clearTimeout(tmo); fallbackLocal("לא ניתן לגשת לארכיון ב-Firebase ("+(err&&err.code||"שגיאה")+(err&&err.code==="permission-denied"?" – צריך לפרסם את כללי האבטחה":"")+"). ההשוואות נשמרות בדפדפן הזה."); });
   });
 }
 

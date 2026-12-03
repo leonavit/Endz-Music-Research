@@ -20,7 +20,7 @@ export const doc=(c,id)=>({path:c.path+'/'+id,id});
 export const setDoc=(r,d)=>{ window.__fbWrites.push(r.path); store.set(r.id,d); emit(); return window.__fbHang? new Promise(()=>{}) : Promise.resolve(); };
 export const deleteDoc=async(r)=>{ store.delete(r.id); emit(); };
 export const query=(c)=>c; export const orderBy=()=>0; export const limit=()=>0;
-export const onSnapshot=(q,next)=>{ subs.push(next); setTimeout(emit,10); return ()=>{}; };"""
+export const onSnapshot=(q,next)=>{ subs.push(next); if(!window.__fbNoServer) setTimeout(emit,10); return ()=>{}; };"""
 
 def serve(route):
     u = route.request.url
@@ -43,6 +43,12 @@ with sync_playwright() as p:
         pg.evaluate("document.querySelector('details[data-sec=archive]').open=true")
         if "ארכיון משותף" not in pg.inner_text("#acct"): fails.append(f"hang={hang}: shared-archive label missing")
         ctx.close()
+    # server never answers: after 10s the page explains and falls back to the browser
+    ctx = b.new_context(); pg = ctx.new_page(); pg.route("**/firebasejs/**", serve)
+    pg.add_init_script("window.__fbNoServer=true"); pg.goto(URL)
+    pg.wait_for_function("archive.mode==='local'", timeout=15000)
+    if "אין חיבור לארכיון" not in pg.evaluate("document.getElementById('archNote').textContent"): fails.append("no-server: missing explanation")
+    ctx.close()
     b.close()
 print("FAILS:", fails if fails else "none")
 sys.exit(1 if fails else 0)
